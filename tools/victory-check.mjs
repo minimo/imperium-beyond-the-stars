@@ -1,0 +1,3 @@
+// 勝利条件の到達確認: 途中で最大勢力を自国に指定し、以後は通常の規則だけで勝利が成立するかを見る
+import { World } from '../src/sim/world.js';
+const w = new World(+process.argv[2] * 7919); while (w.time < 1500 && !w.over) w.step(); w.continued = false; const t = w.factions.filter(f => !f.pirate && f.alive).sort((a, b) => b.systems.length - a.systems.length)[0]; w.player = t.id; w.over = null; while (w.time < 3600 && !w.over) w.step(); const v = w.victoryInfo(); console.log(process.argv[2], t.name, w.over ? (w.over.win ? 'WIN' : 'LOSE') + ' ' + w.over.t.toFixed(0) + 's' : 'なし', `支配率 ${(v.share * 100).toFixed(0)}% 残る敵対国 ${v.rivals.length} 降伏・滅亡 ${v.subdued}`);
