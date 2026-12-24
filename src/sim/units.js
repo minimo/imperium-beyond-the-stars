@@ -49,6 +49,14 @@ export function setHeading(u, dx, dy, dz) {
 }
 export function savePrev(u) { u.px = u.x; u.py = u.y; u.pz = u.z; u.pqx = u.qx; u.pqy = u.qy; u.pqz = u.qz; u.pqw = u.qw; }
 
+// 残り距離 d で止まれる接近速度。遠くでは減速度 a の停止曲線、近くでは距離に比例させる
+// (停止曲線だけだと目標のそばで 1 刻みに距離以上進み、毎刻み行き過ぎて振動する)
+const NEAR_GAIN = 4;
+export function approachSpeed(d, a) {
+  const d0 = a / (NEAR_GAIN * NEAR_GAIN);
+  return d < d0 ? d * NEAR_GAIN : Math.sqrt(2 * a * (d - d0 / 2));
+}
+
 // 目標速度 (dvx..) と艦首方向 (fx..) に向けて、質量を感じる加減速と旋回で更新する
 export function steer(u, tvx, tvy, tvz, fx, fy, fz, accel, turnMax, dt) {
   const R = u.R;

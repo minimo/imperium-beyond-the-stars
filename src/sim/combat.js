@@ -1,6 +1,6 @@
 // 星系内リアルタイム戦闘。固定刻みで動き、カメラや描画の状態には一切依存しない。
 import { SHIPS, STATIONS, WEAPONS, CRAFT, DEF, BATTLE_PACE } from './data.js';
-import { FACE, steer, savePrev, stationPos, basis, rangePower } from './units.js';
+import { FACE, steer, approachSpeed, savePrev, stationPos, basis, rangePower } from './units.js';
 
 // ---- 空間ハッシュ ------------------------------------------------------
 const CELL = 5, HS = 2048, HM = HS - 1;
@@ -170,7 +170,7 @@ function move(w, s, u, dt, pl) {
     tx = fl.ax + o.x * hz + o.z * hx; ty = fl.ay + o.y; tz = fl.az - o.x * hx + o.z * hz;
     let dx = tx - u.x, dy = ty - u.y, dz = tz - u.z; const d = Math.hypot(dx, dy, dz);
     const cru = fl.cruise * (fl.retreat ? 0.6 : fl.boost) * engM * tier * u.spdT, a2 = Math.max(4, D.cruise * 0.45) * fl.boost;
-    const vmax = Math.min(cru * 1.35, Math.sqrt(2 * a2 * 0.55 * d) + 0.02), k = d > 1e-3 ? vmax / d : 0;
+    const vmax = Math.min(cru * 1.35, approachSpeed(d, a2 * 0.55)), k = d > 1e-3 ? vmax / d : 0;
     tvx = fl.avx + dx * k * 0.8; tvy = fl.avy + dy * k * 0.8; tvz = fl.avz + dz * k * 0.8;
     const v = Math.hypot(tvx, tvy, tvz);
     acc = a2 * 1.6; turn = Math.max(turn, 0.32) * 1.35;

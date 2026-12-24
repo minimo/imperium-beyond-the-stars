@@ -1,7 +1,7 @@
 // 艦隊: 編隊、経路探索、星系内航行、ハイパーレーン跳躍、任務の遂行
 import { SHIPS, STATIONS, LU, MAIN_LINE, COMMANDERS, RANKS } from './data.js';
 import { jumpPoint, laneLen } from './galaxy.js';
-import { setHeading, savePrev, rangePower, applyTier } from './units.js';
+import { setHeading, savePrev, rangePower, applyTier, approachSpeed } from './units.js';
 import { fx } from './combat.js';
 
 const FN = ['第一', '第二', '第三', '第四', '第五', '第六', '第七', '第八', '第九', '第十', '第十一', '第十二', '第十三', '第十四', '第十五', '第十六'];
@@ -108,12 +108,20 @@ export function etaTo(w, fl, target) { // 到着予定 (秒)
 // ---- アンカー (編隊の仮想先導点) の移動 -------------------------------------
 function go(w, fl, s, x, y, z, dt, mul = 1, vx = 0, vz = 0) {
   let dx = x - fl.ax, dy = y - fl.ay, dz = z - fl.az; const D = Math.hypot(dx, dy, dz);
-  // 恒星を横切る場合は迂回点へ
-  const ar = s.starR * (s.star === 'BH' ? 3.4 : 1.5) + 5 + (s.companion ? s.companion.sep : 0);
-  const l2 = dx * dx + dz * dz; if (l2 > 1) {
-    const t = -(fl.ax * dx + fl.az * dz) / l2; if (t > 0 && t < 1) { let cx = fl.ax + dx * t, cz = fl.az + dz * t; const c = Math.hypot(cx, cz); if (c < ar) { if (c < 0.5) { cx = -dz; cz = dx; } const q = Math.hypot(cx, cz); dx = cx / q * (ar + 6) - fl.ax; dz = cz / q * (ar + 6) - fl.az; } }
+  // 恒星を横切る場合は迂回する。直行との境目で針路が毎刻み切り替わって艦首が震えないよう、ずらす量は連続的に変える
+  const ar = s.starR * (s.star === 'BH' ? 3.4 : 1.5) + 5 + (s.companion ? s.companion.sep : 0), l = Math.hypot(dx, dz);
+  if (l > 1) {
+    const ux = dx / l, uz = dz / l, t = -(fl.ax * ux + fl.az * uz); // t: 恒星への最接近点までの距離
+    if (t > 0 && t < l) {
+      let nx = fl.ax + ux * t, nz = fl.az + uz * t; const c = Math.hypot(nx, nz);
+      if (c < ar) {
+        if (c < 0.5) { nx = -uz; nz = ux; } else { nx /= c; nz /= c; }
+        const push = (ar + 6 - c) * Math.min(1, (ar - c) / 4) * Math.min(1, t / 8) ** 2 * Math.min(1, (l - t) / 8);
+        dx = ux * t + nx * push; dz = uz * t + nz * push;
+      }
+    }
   }
-  const d = Math.hypot(dx, dy, dz) || 1e-6, a = fl.boost > 1 ? 10 : 6, v = Math.min(fl.cruise * mul, Math.sqrt(2 * a * D * 0.8)), k = D < 0.05 ? 0 : v / d;
+  const d = Math.hypot(dx, dy, dz) || 1e-6, a = fl.boost > 1 ? 10 : 6, v = Math.min(fl.cruise * mul, approachSpeed(D, a * 0.8)), k = v / d;
   const tx = dx * k + vx, ty = dy * k, tz = dz * k + vz, ex = tx - fl.avx, ey = ty - fl.avy, ez = tz - fl.avz, e = Math.hypot(ex, ey, ez), m = a * 1.5 * dt, q = e > m ? m / e : 1;
   fl.avx += ex * q; fl.avy += ey * q; fl.avz += ez * q;
   if (D > 1.5) turnTo(fl, dx, dz, dt, 0.9);
@@ -354,7 +362,9 @@ const tierSum = t => t.w + t.a + t.s + t.e;
 function approach(w, fl, s, dt) {
   const t = w.units.get(fl.focus); if (!t || t.dead) { fl.focus = 0; return; }
   const d = Math.hypot(t.x - fl.ax, t.y - fl.ay, t.z - fl.az) || 1; if (!fl.mil) return;
-  const v = 1.5 + Math.sqrt(Math.max(0, Math.min(d, fl.threat ?? d) - 15) * 6); // 射程に入る頃には戦闘速度まで落ちているように減速する
+  let near = d; // 最寄りの武装した敵との距離。fl.threat は 5 刻みごとの値で、そのまま使うと速度が段々に変わってカクつく
+  for (const u of s.units) if (u.armed && !u.dead && !u.disabled && u.delay <= 0 && w.war[fl.fac * 16 + u.fac]) near = Math.min(near, Math.hypot(u.x - fl.ax, u.y - fl.ay, u.z - fl.az));
+  const v = 1.5 + Math.sqrt(Math.max(0, near - 15) * 6); // 射程に入る頃には戦闘速度まで落ちているように減速する
   go(w, fl, s, t.x - (t.x - fl.ax) / d * 9, t.y, t.z - (t.z - fl.az) / d * 9, dt, Math.min(0.85, v / fl.cruise)); fl.state = 'intercept'; fl.lastProg = w.time;
 }
 function consume(w, fl) { for (const u of unitsOf(w, fl)) { u.dead = true; w.units.delete(u.id); } fl.ids.length = 0; removeFleet(w, fl); }
