@@ -15,13 +15,17 @@ export class Rig {
       const f = this.fl; f.t = Math.min(1, f.t + dt / f.dur); const p = f.get() || { x: this.x, y: this.y, z: this.z }, e = ease(f.t), q = f.t * 64, qi = Math.min(63, Math.floor(q)), m = f.tab[qi] + (f.tab[qi + 1] - f.tab[qi]) * (q - qi); this.x = f.x + (p.x - f.x) * m; this.y = f.y + (p.y - f.y) * m; this.z = f.z + (p.z - f.z) * m;
       this.dist = Math.exp(f.d0 + (f.d1 - f.d0) * e + f.hump * Math.pow(Math.sin(Math.PI * f.t), 1.5)); this.yaw = f.y0 + f.dy * e; this.pitch = f.p0 + (f.p1 - f.p0) * e + (f.hump > 0.5 ? Math.sin(Math.PI * f.t) * 0.15 * (1.3 - this.pitch) : 0); Object.assign(g, { x: this.x, y: this.y, z: this.z, dist: this.dist, yaw: this.yaw, pitch: this.pitch }); if (f.t >= 1) this.fl = null;
     } else {
-      if (this.follow) { const p = this.follow(); if (p) { const q = this.fp; if (q && q.f === this.follow) { const a = p.x - q.x, b = p.y - q.y, c = p.z - q.z; if (Math.abs(a) + Math.abs(b) + Math.abs(c) < 400) { this.x += a; this.y += b; this.z += c; } } this.fp = { f: this.follow, x: p.x, y: p.y, z: p.z }; g.x = p.x; g.y = p.y; g.z = p.z; } else this.follow = null; }
+      // 対象の移動分はそのまま足して遅れずに追う。大きく飛んだときは滑らかに移る (solid は位置が連続だと分かっている対象で、高速航行でも遅れない)
+      if (this.follow) { const p = this.follow(); if (p) { const q = this.fp; if (q && q.f === this.follow) { const a = p.x - q.x, b = p.y - q.y, c = p.z - q.z; if (this.follow.solid || Math.abs(a) + Math.abs(b) + Math.abs(c) < 400) { this.x += a; this.y += b; this.z += c; } } this.fp = { f: this.follow, x: p.x, y: p.y, z: p.z }; g.x = p.x; g.y = p.y; g.z = p.z; } else this.follow = null; }
       g.yaw += this.drift * dt; g.pitch = cl(g.pitch, -1.35, 1.5); g.dist = cl(g.dist, this.min, this.max); const k = 1 - Math.exp(-dt * 6), kf = this.follow ? 1 - Math.exp(-dt * 8) : k; this.x += (g.x - this.x) * kf; this.y += (g.y - this.y) * kf; this.z += (g.z - this.z) * kf; this.dist = Math.exp(Math.log(this.dist) + (Math.log(g.dist) - Math.log(this.dist)) * k); this.yaw += (g.yaw - this.yaw) * k; this.pitch += (g.pitch - this.pitch) * k;
     }
-    const c = this.cam, z = cl((Math.log(this.dist) - Math.log(60)) / (Math.log(9000) - Math.log(60)), 0, 1); c.fov = 42 + (27 - 42) * z; c.aspect = aspect; c.near = cl(this.dist * 0.012, 0.008, 300); c.far = Math.max(90000, this.dist * 3);
+    const c = this.cam; c.fov = this.fov(this.dist); c.aspect = aspect; c.near = cl(this.dist * 0.012, 0.008, 300); c.far = Math.max(90000, this.dist * 3);
     const cp = Math.cos(this.pitch), d = this.dist; c.position.set(Math.sin(this.yaw) * cp * d, Math.sin(this.pitch) * d, Math.cos(this.yaw) * cp * d); c.up.set(0, 1, 0); c.lookAt(0, 0, 0);
     if (this.shake > 0.0005) { const s = this.shake * 0.012; c.rotateX((Math.random() - 0.5) * s); c.rotateY((Math.random() - 0.5) * s); this.shake *= Math.exp(-dt * 5); }
     c.updateMatrixWorld(); c.updateProjectionMatrix(); this.px = 2 * Math.tan(c.fov * Math.PI / 360) / Math.max(1, this.h || 900);
   }
+  fov(d) { return 42 + (27 - 42) * cl((Math.log(d) - Math.log(60)) / (Math.log(9000) - Math.log(60)), 0, 1); }
+  // 拡大・縮小や移動が終わったときの距離
+  get goal() { return this.fl ? Math.exp(this.fl.d1) : this.g.dist; }
   pan(dx, dy) { this.stop(); const s = this.dist * this.px, c = Math.cos(this.yaw), n = Math.sin(this.yaw), k = 1 / Math.max(0.35, Math.sin(Math.abs(this.pitch))); this.g.x -= (dx * c + dy * n * k) * s; this.g.z -= (-dx * n + dy * c * k) * s; const L = 900 * LU; this.g.x = cl(this.g.x, -L, L); this.g.z = cl(this.g.z, -L, L); }
 }

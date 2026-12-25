@@ -12,7 +12,7 @@ import { aiTick, aiInit, researchOptions } from './ai.js';
 const P = { x: 0, y: 0, z: 0 };
 export class World {
   constructor(seed) {
-    this.seed = seed; this.rng = new RNG(seed); this.time = 0; this.tick = 0; this.nextId = 1;
+    this.seed = seed; this.rng = new RNG(seed); this.time = 0; this.tick = 0; this.nextId = 1; this.namePtr = 0;
     this.units = new Map(); this.fleets = new Map(); this.events = []; this.evNo = 0; this.fx = []; this.fxSys = -1;
     this.war = new Uint8Array(256); this.battles = new Map(); this.wars = []; this.stat = { jumps: 0, built: 0, killed: 0, captures: 0, colonies: 0, battles: 0 };
     this.over = null; this.continued = false; this.history = []; this.player = 0; this.playerAuto = true; this.planetPos = planetPos; this.lastError = null; this.terrVer = 1; this.histStep = 5;
@@ -68,6 +68,21 @@ export class World {
     const list = first ? ['destroyer', 'frigate', 'corvette', 'corvette', 'corvette'] : ['destroyer', 'corvette', 'corvette', 'frigate'];
     const fl = makeFleet(this, pi, s.id, list.map((c, i) => makeUnit(this, c, pi, s.id, J.x + i * 0.5, 0, J.z)), { role: 'raid' });
     if (first) { setOrders(this, fl, [{ k: 'attack', sys: this.factions[this.player].capital }]); makeFleet(this, pi, s.id, ['corvette', 'corvette'].map((c, i) => makeUnit(this, c, pi, s.id, J.x * 0.35 + i * 0.5, 0, J.z * 0.35))); }
+  }
+
+  // ---- 保存と復元 -----------------------------------------------------------
+  // 状態を put へ渡す。put はその場で複製すること (IndexedDB の put や structuredClone。後から複製すると途中の刻みが混ざる)。
+  // 近くの艦の一覧 (near・fr) は艦どうしを直に指し、失われた艦まで芋づるで残るので、渡す間だけ番号に置き換える。描画へ渡す演出 (fx) は含めない
+  save(put) {
+    const L = new Set(this.units.values()), old = []; for (const s of this.systems) for (const u of s.units) L.add(u);
+    for (const u of L) { old.push(u, u.near, u.fr); u.near = u.near.map(o => o.id); u.fr = u.fr.map(o => o.id); }
+    try { const { planetPos: _, ...o } = this; return put(Object.assign(o, { fx: [], fxSys: -1 })); } finally { for (let i = 0; i < old.length; i += 3) { old[i].near = old[i + 1]; old[i].fr = old[i + 2]; } }
+  }
+  // save で複製した状態から銀河を作り直す (o はそのまま使われる)
+  static restore(o) {
+    const w = Object.assign(Object.create(World.prototype), o, { planetPos }), L = new Set(w.units.values()), at = new Map(w.units); Object.setPrototypeOf(w.rng, RNG.prototype);
+    for (const s of w.systems) { for (const u of s.units) { L.add(u); at.set(u.id, u); } for (const c of s.craft) at.set(c.id, c); }
+    for (const u of L) for (const k of ['near', 'fr']) u[k] = u[k].map(i => at.get(i)).filter(Boolean); return w;
   }
 
   // ---- 更新 ---------------------------------------------------------------

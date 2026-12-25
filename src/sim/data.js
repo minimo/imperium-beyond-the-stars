@@ -5,6 +5,7 @@ export const DT = 0.1;
 // 会戦の速さ。撃ち合いが起きている星系だけ時間の流れをこの倍率まで緩める (1 で従来の速さ、小さいほどゆっくり)
 export const BATTLE_PACE = 0.4;
 export const START_YEAR = 2387;
+export const POP_UNIT = '億人'; // 人口 1 あたりの単位 (表示用)
 
 export const RES = ['energy', 'minerals', 'alloys', 'food', 'research'];
 

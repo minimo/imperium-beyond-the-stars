@@ -14,7 +14,6 @@ export function applyTier(u, f, keepRatio = false) {
   u.dmgT = [1, 1.15, 1.32, 1.55, 1.85][t.w];
   u.spdT = [1, 1.08, 1.12, 1.18, 1.4][t.e]; u.trnT = t.e >= 3 ? 1.2 : 1;
 }
-let namePtr = 0;
 export function makeUnit(w, cls, fac, sys, x, y, z, st) {
   const D = st ? STATIONS[cls] : SHIPS[cls];
   const u = {
@@ -28,7 +27,7 @@ export function makeUnit(w, cls, fac, sys, x, y, z, st) {
     u.wps.push({ k: m.w, z: m.z, s: m.s, cd: w.rng.range(0, 1.5), ch: 0, ax: m.s === 'F' ? 0 : n[0] * 0.0, ay: 0, az: 1, tgt: 0, tk: 0, scan: w.rng.range(0, 0.3), i });
   });
   u.armed = u.wps.some(q => { const W = WEAPONS[q.k]; return W.kind !== 'pd' && W.kind !== 'inter'; });
-  if (!st && D.len >= 0.6 && D.mil) u.name = SHIP_NAMES[(namePtr++ * 7 + u.id) % SHIP_NAMES.length];
+  if (!st && D.len >= 0.6 && D.mil) u.name = SHIP_NAMES[(w.namePtr++ * 7 + u.id) % SHIP_NAMES.length];
   if (D.wing) u.wing = { fighter: D.wing[0], bomber: D.wing[1], rel: 0, back: [] };
   if (cls === 'transport') u.troops = 60;
   w.units.set(u.id, u);
