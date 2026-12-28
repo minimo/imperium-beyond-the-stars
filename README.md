@@ -19,6 +19,7 @@
 - 命令は艦隊単位です。艦隊を左クリックで選び、何もない所を右クリックで移動、敵を右クリックで集中攻撃。自由戦闘・維持・後退・陣形は、選んだ艦隊の横に出ます。
 - 艦載機は本編と同じく自動で発艦します。選んだ艦隊の「出撃中」と「艦内」の機数は、右の詳細に出ます。
 - 帯の「戦闘機」(V)を押すと、飛んでいる自軍の戦闘機からランダムに選んだ一機の視点になります。押すたびに別の機へ移ります。操縦席から見る「コックピット」と、少し後ろから見る「後方」を、帯の下のボタン(C)で切り替えられます。コックピットの計器は、3基の投影器の上に浮かぶ立体像です。左に自機(残弾・機体の状態と傾き)、中央に周囲のレーダー、右に目標の実際の形(距離・シールド・船体)が出ます。ドラッグで見回し、ホイールで拡大(後方では遠近)、「戻る」(Esc)で元の視点に戻ります。乗っている機が落とされるか帰艦すると、別の機へ移ります。
+- 選んだ艦隊の横の「艦橋」(B)を押すと、その艦の艦橋からの視点になります(艦を直接押すとその艦、札や一覧から選ぶと旗艦)。帯の下のボタン(C)で、艦の後ろから見る「後方」に切り替えられます。どの艦種でも使え、見回し・拡大・右クリックの命令・「戻る」は、どちらの見方でも効きます。
 - 戦闘機は自分で操縦できます。乗った直後は自動操縦で、クリックか操縦のキー・スティック・タップで引き継ぎます。「自動操縦」(P)で任せることもできます。戦闘機の視点にいる間は時間が1倍で進み、「戻る」(Esc)で視点を戻すと、乗る前の速さに戻ります。戦闘機の視点では、艦を押しても選択や命令は出ません。
 
   | | マウス | キー | ゲームパッド | タッチ |
@@ -53,7 +54,7 @@ npm install
 npm run build          # src/ から index.html と battle/index.html を生成
 npm run test:browser -- save resume # 変更に関わる組だけを検証(Chromiumが必要、CHROME=実行ファイルで指定可)
 npm run test:browser   # 全部の組を検証(時間がかかる)
-npm run test:battle -- command end  # 会戦モードの画面を検証(組は start army command log fighter pilot pad airframes end touch perf、引数なしで全部)
+npm run test:battle -- command end  # 会戦モードの画面を検証(組は start army command log bridge fighter pilot pad airframes end touch perf、引数なしで全部)
 node tools/battle-sim.mjs check     # 会戦モードの命令・敗走・決定性を描画なしで検証
 node tools/battle-sim.mjs odds 10 large # 戦い方ごとの勝率と所要時間(調整用。規模は single normal large)
 node tools/sim-test.mjs det 5 200   # 同じシードで同じ結果になるか
@@ -112,7 +113,7 @@ npm run build
 | `src/render/camera.js`、`view.js` | `center` `follow` `frame` |
 | `src/render/` のほか(形・材質・星) | `auto` `perf` |
 | `src/render/cockpit.js` `holo.js`、`src/assets/cockpit/` | `test:battle` の `fighter` |
-| `src/battle/flight.js` `pilot.js` `eye.js`、`src/render/downed.js` | `test:battle` の `fighter` `pilot` `pad` |
+| `src/battle/flight.js` `pilot.js` `eye.js`、`src/render/downed.js` | `test:battle` の `bridge` `fighter` `pilot` `pad` |
 | `art/fighter/`、`src/render/fightergeo.js` `glb.js`、`src/assets/fighter/` | `test:battle` の `fighter` `perf` |
 | `src/ui/hud.js`、`style.css` | `panel` `scroll` `layout` `touch` |
 | `src/ui/overlay.js` | `popup` `center` `frame` |
