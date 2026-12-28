@@ -18,10 +18,11 @@ uniform vec3 uStar,uStarC,uStar2,uStar2C,uAmb;uniform vec4 uFl[4],uOcc[3];unifor
 float D_(float nh,float a){float a2=a*a;float d=nh*nh*(a2-1.)+1.;return a2/(3.14159*d*d);}
 vec3 brdf(vec3 N,vec3 V,vec3 L,vec3 alb,float ro,float me){float nl=max(dot(N,L),0.);if(nl<=0.)return vec3(0.);vec3 H=normalize(L+V);float nv=max(dot(N,V),.001),nh=clamp(dot(N,H),0.,1.),vh=clamp(dot(V,H),0.,1.);float a=ro*ro;vec3 F0=mix(vec3(.04),alb,me);vec3 F=F0+(1.-F0)*pow(1.-vh,5.);float k=(ro+1.)*(ro+1.)/8.;float G=1./((nl*(1.-k)+k)*(nv*(1.-k)+k)*4.);return (alb*(1.-me)*(1.-F)/3.14159+F*D_(nh,a)*G)*nl*3.14159;}
 float occl(vec3 p,vec3 L){float s=1.;for(int i=0;i<3;i++){vec4 o=uOcc[i];if(o.w<=0.)continue;vec3 d=o.xyz-p;float t=dot(d,L);if(t<=0.)continue;float r=length(d-L*t);s*=smoothstep(o.w*.93,o.w*1.05,r);}return s;}`;
+export const SHIP_SHADOW = /* glsl */`float shadow(vec3 N,vec3 L){if(uShOn<.5)return 1.;vec3 q=vSh.xyz/vSh.w*.5+.5;if(q.x<.01||q.x>.99||q.y<.01||q.y>.99||q.z>1.)return 1.;float b=.0007+.0018*(1.-max(dot(N,L),0.));float s=0.;for(int i=0;i<8;i++){float a=float(i)*2.4+h21(gl_FragCoord.xy)*6.28;vec2 o=vec2(cos(a),sin(a))*sqrt((float(i)+.5)/8.)*.0011;s+=step(q.z-b,texture2D(uSh,q.xy+o).r);}return s/8.;}`;
 const FRAG = NOISE + LIGHT + /* glsl */`
 varying vec3 vO,vN,vC,vM,vW,vOn,vTrim;varying float vK;varying vec4 vSt,vMi,vSh;varying float vS;
 uniform float uTime,uShOn,uDet;uniform sampler2D uSh;
-float shadow(vec3 N,vec3 L){if(uShOn<.5)return 1.;vec3 q=vSh.xyz/vSh.w*.5+.5;if(q.x<.01||q.x>.99||q.y<.01||q.y>.99||q.z>1.)return 1.;float b=.0007+.0018*(1.-max(dot(N,L),0.));float s=0.;for(int i=0;i<8;i++){float a=float(i)*2.4+h21(gl_FragCoord.xy)*6.28;vec2 o=vec2(cos(a),sin(a))*sqrt((float(i)+.5)/8.)*.0011;s+=step(q.z-b,texture2D(uSh,q.xy+o).r);}return s/8.;}
+${SHIP_SHADOW}
 void main(){
  vec3 alb=vC;float ro=vM.x,me=vM.y;float seed=vMi.x;vec3 N=normalize(vN);if(!gl_FrontFacing)N=-N;vec3 V=normalize(cameraPosition-vW);vec3 em=vec3(0.);
  // 破断面と建造途中
@@ -50,7 +51,9 @@ void main(){
    float streak=smoothstep(.5,.8,fbm(vec3(uv.x*.9,uv.y*.12,seed),3));alb*=1.-.22*streak;
   } else {alb*=.75+.5*h;alb*=1.-.6*seam;if(vK>3.5){float l=sin(uv.y*9.)*.5+.5;alb*=.7+.5*l;em+=vec3(.55,.10,.03)*.10*vMi.z;}}
  }
- if(vK>4.5){vec2 g=uv/2.2;vec2 f=abs(fract(g)-.5);float gr=smoothstep(.44,.49,max(f.x,f.y))*smoothstep(1.2,.3,px);alb=mix(alb*(.8+.5*h21(floor(g))),vec3(.32),gr*.6);ro=mix(.24,.6,gr);}
+ // 戦闘機の外板は Blender で分割済み。国の色は識別帯だけに塗る
+ if(vK>5.5&&vM.z>.5)alb=vTrim*.94;
+ if(vK>4.5&&vK<5.5){vec2 g=uv/2.2;vec2 f=abs(fract(g)-.5);float gr=smoothstep(.44,.49,max(f.x,f.y))*smoothstep(1.2,.3,px);alb=mix(alb*(.8+.5*h21(floor(g))),vec3(.32),gr*.6);ro=mix(.24,.6,gr);}
  // 損傷: 焦げ・破孔・電気火花
  if(dmg>.02&&(vK<.5||vK>2.5)){float n=fbm(vO*(5.5/pow(vMi.w,.75))+seed*5.,4);float s=smoothstep(1.-dmg*.62,1.-dmg*.62-.16,1.-n+.10);s=smoothstep(.62-dmg*.34,.50-dmg*.34+.24,n)*smoothstep(0.,.25,dmg);alb*=mix(1.,.10,s);ro=mix(ro,.95,s);me*=1.-s*.7;float hole=smoothstep(.0,.05,n-(.86-dmg*.26));alb*=1.-hole*.9;float q=n-(.86-dmg*.26);float ed=hole*(1.-smoothstep(.008,.035,abs(q-.012)))*smoothstep(.35,.7,vn(vO*(9./pow(vMi.w,.6))+seed));em+=mix(vec3(.8,.10,.02),vec3(1.,.42,.12),ed)*ed*(.9+.5*sin(uTime*5.+seed*30.+n*40.))*dmg;
   if(dmg>.6){float fl=step(.985,h11(floor(uTime*14.)+seed*77.));em+=vec3(.6,.8,1.)*fl*hole*5.;}}
@@ -59,8 +62,13 @@ void main(){
  if(uStar2C.r+uStar2C.g>.001){vec3 L2=normalize(uStar2-vW);col+=brdf(N,V,L2,alb,ro,me)*uStar2C;}
  for(int i=0;i<4;i++){if(uFl[i].w<=0.)continue;vec3 d=uFl[i].xyz-vW;float r2=dot(d,d);col+=brdf(N,V,normalize(d),alb,ro,me)*uFlC[i]/(1.+r2*uFl[i].w);}
  float fr=pow(1.-clamp(dot(N,V),0.,1.),3.);col+=alb*uAmb*(1.1+.5*N.y)+uAmb*fr*.55;
+ if(vK>5.5){
+  // 暗い側の外板に空の反射を足し、風防の縁には青みを残す
+  col+=uAmb*(alb*(1.55+.82*vOn.y)+fr*vec3(.32,.63,.95));
+  if(vK>6.5)col+=vec3(.038,.20,.32)*(.13+fr);
+ }
  if(vK>.5&&vK<1.5){float on=wreck?step(.93,h11(floor(uTime*8.)+seed*9.))*.5:1.;if(vSt.y<.999&&!wreck)on*=.0;on*=1.-step(.5,dmg)*step(.4,h31(floor(vO*.5)));em+=vC*1.5*on;alb=vec3(.02);col*=.1;}
- if(vK>1.5&&vK<2.5){float t=vMi.z;vec3 ec=mix(vec3(.45,.68,1.),mix(vec3(.62,.55,1.),vec3(.8,.92,1.),step(3.5,vMi.y)),step(1.5,vMi.y));em+=wreck||vSt.y<.999?vec3(.02):ec*(.2+2.0*t)*(1.-.6*step(.7,dmg)*step(.4,h11(floor(uTime*11.)+seed)));col*=.05;}
+ if(vK>1.5&&vK<2.5){float t=vMi.z;vec3 ec=mix(vec3(.45,.68,1.),mix(vec3(.62,.55,1.),vec3(.8,.92,1.),step(3.5,vMi.y)),step(1.5,vMi.y));em+=wreck||vSt.y<.999?vec3(.02):ec*vC*(.2+2.0*t)*(1.-.6*step(.7,dmg)*step(.4,h11(floor(uTime*11.)+seed)));col*=.05;}
  if(hot>.01){float cool=clamp(1.-vMi.z,0.,1.);em+=mix(vec3(.9,.10,.02),vec3(1.,.55,.2),cool)*hot*(.05+1.15*cool*cool*cool)*smoothstep(.25,.75,fbm(vO*1.2,3))*1.5;alb*=.3;col*=mix(1.,.35,hot);}
  gl_FragColor=vec4(col+em,1.);}`;
 export function shipMaterial(side = THREE.FrontSide) { return new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: { ...LU_ }, side }); }
@@ -75,4 +83,10 @@ export class Pool {
   flush() { const m = this.mesh, n = this.n; m.count = n; m.visible = n > 0; if (n) for (const [a, k] of [[m.instanceMatrix, 16], [this.iCol, 3], [this.iSt, 4], [this.iMi, 4]]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * k); a.needsUpdate = true; } this.n = 0; }
   dispose() { this.scene.remove(this.mesh); this.geo.dispose(); this.mesh.dispose(); }
 }
-function cloneShared(g) { const c = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'aC', 'aM', 'aK']) c.setAttribute(k, new THREE.BufferAttribute(g.attributes[k].array, g.attributes[k].itemSize)); return c; }
+function cloneShared(g) {
+  const c = new THREE.BufferGeometry();
+  for (const [key, a] of Object.entries(g.attributes)) {
+    if (!a.isInstancedBufferAttribute) c.setAttribute(key, new THREE.BufferAttribute(a.array, a.itemSize, a.normalized));
+  }
+  return c;
+}

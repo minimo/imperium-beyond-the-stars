@@ -1,6 +1,6 @@
 // Web Audio による効果音と生成音楽。外部音源は使わない。
 const rnd = (a, b) => a + (b - a) * Math.random(), pick = a => a[Math.floor(Math.random() * a.length)];
-const GAP = { auto: 0.07, rail: 0.05, laser: 0.09, main: 0.06, plasma: 0.08, missile: 0.08, shield: 0.07, armor: 0.05, boom: 0.06, bigboom: 0.15, charge: 0.12, lance: 0.2, jump: 0.08, arrive: 0.1, jcharge: 0.4 };
+const GAP = { auto: 0.07, rail: 0.05, laser: 0.09, main: 0.06, plasma: 0.08, missile: 0.08, sortie: 0.14, shield: 0.07, armor: 0.05, boom: 0.06, bigboom: 0.15, charge: 0.12, lance: 0.2, jump: 0.08, arrive: 0.1, jcharge: 0.4, pulse: 0.05, aam: 0.1, tick: 0.05, locked: 0.3, deny: 0.25, burst: 0.4, dent: 0.12, crack: 0.12, crash: 0.5, alarm: 0.42 };
 export class Audio {
   constructor() { this.on = false; this.muted = false; this.last = {}; this.voices = 0; this.war = 0; this.zoom = 0; this.nextChord = 0; this.root = 38 + Math.floor(Math.random() * 6); this.deg = 0; this.hist = []; }
   start() {
@@ -32,10 +32,22 @@ export class Audio {
       case 'lance': V({ w: 'sawtooth', f: 66 * r, f1: 50, ft: 'lowpass', c: 1200, c1: 180, d: 1.8, v: 0.5, rv: 0.4 }); V({ f: 860, f1: 420, d: 1.4, v: 0.07 }); break;
       case 'charge': V({ f: 70 * r, f1: 240, d: 1.0, a: 0.55, v: 0.12 }); break;
       case 'missile': V({ n: 1, ft: 'bandpass', c: 420, c1: 1900 * far, d: 0.55, a: 0.05, v: 0.16 }); break;
+      case 'sortie': V({ n: 1, ft: 'bandpass', c: 900 * r, c1: 2600 * far, q: 1.1, d: 0.4, a: 0.03, v: 0.13 }); V({ f: 150 * r, f1: 420, d: 0.3, a: 0.02, v: 0.05 }); break;
       case 'shield': V({ f: 610 * r, f1: 280, d: 0.34, v: 0.075, rv: 0.4 }); V({ f: 917 * r, f1: 460, d: 0.22, v: 0.045, rv: 0.4 }); break;
       case 'armor': V({ n: 1, ft: 'bandpass', c: 1300 * far * r, c1: 170, q: 1.2, d: 0.24, v: 0.34 }); V({ w: 'square', f: 210 * r, f1: 70, ft: 'lowpass', c: 700, d: 0.12, v: 0.12 }); break;
       case 'boom': V({ n: 2, ft: 'lowpass', c: 1500 * far * r, c1: 60, d: 1.3, v: 0.95, rv: 0.5 }); V({ f: 78 * r, f1: 27, d: 0.7, v: 0.55 }); break;
       case 'bigboom': V({ n: 2, ft: 'lowpass', c: 2400 * far, c1: 40, d: 3.6, v: 1.5, rv: 0.9 }); V({ f: 58, f1: 17, d: 2.6, v: 1.0 }); V({ n: 1, ft: 'bandpass', c: 900, c1: 90, d: 1.4, v: 0.4, rv: 0.6 }); V({ n: 2, ft: 'lowpass', c: 700, c1: 50, d: 2.4, v: 0.7, at: 0.45, rv: 0.6 }); break;
+      // 操縦する戦闘機: レーザー・誘導弾・照準音・拒否音・ブースト・被弾・誘爆・自機の爆発
+      case 'pulse': V({ w: 'sawtooth', f: 1900 * r, f1: 240, ft: 'lowpass', c: 5200 * far, c1: 700, d: 0.09, v: 0.085 }); V({ f: 330 * r, f1: 80, d: 0.08, v: 0.10 }); break;
+      case 'aam': V({ n: 1, ft: 'bandpass', c: 700, c1: 3200 * far, q: 0.9, d: 0.8, a: 0.02, v: 0.3 }); V({ f: 120, f1: 46, d: 0.25, v: 0.34 }); break;
+      case 'tick': V({ w: 'square', f: 1480, ft: 'lowpass', c: 3000, d: 0.035, v: 0.03 }); break;
+      case 'locked': V({ w: 'square', f: 1960, ft: 'lowpass', c: 4200, d: 0.3, v: 0.04 }); V({ w: 'square', f: 1960, ft: 'lowpass', c: 4200, d: 0.12, at: 0.34, v: 0.035 }); break;
+      case 'deny': V({ w: 'square', f: 220, ft: 'lowpass', c: 900, d: 0.09, v: 0.08 }); V({ w: 'square', f: 196, ft: 'lowpass', c: 900, d: 0.13, at: 0.11, v: 0.08 }); break;
+      case 'burst': V({ n: 2, ft: 'lowpass', c: 260, c1: 1900, d: 1.1, a: 0.06, v: 0.75 }); V({ f: 58, f1: 118, d: 0.8, a: 0.05, v: 0.26 }); break;
+      case 'dent': V({ n: 1, ft: 'bandpass', c: 900 * r, c1: 200, q: 1.4, d: 0.2, v: 0.5 }); V({ f: 130 * r, f1: 44, d: 0.24, v: 0.5 }); break;
+      case 'crack': V({ n: 2, ft: 'lowpass', c: 1900 * r, c1: 120, d: 0.55, v: 0.85, rv: 0.3 }); V({ f: 96 * r, f1: 34, d: 0.4, v: 0.5 }); break;
+      case 'crash': V({ n: 2, ft: 'lowpass', c: 3200, c1: 50, d: 2.4, v: 1.5, rv: 0.8 }); V({ f: 74, f1: 20, d: 1.7, v: 1.0 }); V({ n: 1, ft: 'highpass', c: 1500, d: 0.18, v: 0.45 }); break;
+      case 'alarm': V({ w: 'square', f: 880, ft: 'lowpass', c: 2200, d: 0.16, v: 0.07 }); V({ w: 'square', f: 660, ft: 'lowpass', c: 2200, d: 0.16, at: 0.19, v: 0.07 }); break;
       case 'jcharge': V({ w: 'sawtooth', f: 48, f1: 170 * r, ft: 'lowpass', c: 180, c1: 1100, d: 0.9, a: 1.3, v: 0.13, rv: 0.4 }); break;
       case 'jump': V({ n: 1, ft: 'bandpass', c: 260, c1: 3600, q: 1.4, d: 0.5, v: 0.34, rv: 0.7 }); V({ f: 420 * r, f1: 34, d: 0.9, v: 0.4, rv: 0.4 }); break;
       case 'arrive': V({ n: 1, ft: 'bandpass', c: 3000, c1: 170, q: 1.2, d: 0.6, v: 0.28, rv: 0.6 }); V({ f: 40, f1: 88, d: 0.5, v: 0.3 }); break;

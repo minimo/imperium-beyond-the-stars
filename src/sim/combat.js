@@ -3,18 +3,19 @@ import { SHIPS, STATIONS, WEAPONS, CRAFT, DEF, BATTLE_PACE } from './data.js';
 import { FACE, steer, approachSpeed, savePrev, stationPos, basis, rangePower } from './units.js';
 
 // ---- 空間ハッシュ ------------------------------------------------------
-const CELL = 5, HS = 2048, HM = HS - 1;
+const HS = 2048, HM = HS - 1;
 class Grid {
-  constructor() { this.head = new Int32Array(HS).fill(-1); this.next = []; this.items = []; this.used = []; }
+  constructor(cell) { this.cell = cell; this.head = new Int32Array(HS).fill(-1); this.next = []; this.items = []; this.used = []; }
   clear() { for (const h of this.used) this.head[h] = -1; this.used.length = 0; this.items.length = 0; this.next.length = 0; }
   h(ix, iy, iz) { return (Math.imul(ix, 73856093) ^ Math.imul(iy, 19349663) ^ Math.imul(iz, 83492791)) & HM; }
   add(o) {
+    const CELL = this.cell;
     const h = this.h(Math.floor(o.x / CELL), Math.floor(o.y / CELL), Math.floor(o.z / CELL));
     if (this.head[h] < 0) this.used.push(h);
     this.items.push(o); this.next.push(this.head[h]); this.head[h] = this.items.length - 1;
   }
   query(x, y, z, r, out) {
-    out.length = 0;
+    out.length = 0; const CELL = this.cell;
     const x0 = Math.floor((x - r) / CELL), x1 = Math.floor((x + r) / CELL), y0 = Math.floor((y - r) / CELL), y1 = Math.floor((y + r) / CELL), z0 = Math.floor((z - r) / CELL), z1 = Math.floor((z + r) / CELL), r2 = r * r;
     if ((x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1) > this.items.length) { // 広範囲なら直接走査の方が速い
       for (const o of this.items) { const dx = o.x - x, dy = o.y - y, dz = o.z - z; if (dx * dx + dy * dy + dz * dz < r2) out.push(o); }
@@ -30,9 +31,12 @@ class Grid {
     return out;
   }
 }
-const gU = new Grid(), gM = new Grid(), tmp = [], tmp2 = [], P = { x: 0, y: 0, z: 0 };
+// 艦と施設・艦載機・ミサイル。艦載機は数が多く密集するので、艦と分けて細かい升目に入れる
+const gU = new Grid(5), gC = new Grid(2), gM = new Grid(5), tmp = [], tmp2 = [], P = { x: 0, y: 0, z: 0 };
 
-export function fx(w, s, o) { if (w.fxSys === s.id && w.fx.length < 700) w.fx.push(o); }
+// 演出の数が上限に近づいたら、艦載機の射撃から省く (主砲や爆発が抜けないように)
+export function fx(w, s, o) { if (w.fxSys === s.id && w.fx.length < (o.k === 'cgun' || o.k === 'csh' || o.w === GUN.kind && o.sz === GUN.size ? 350 : 700)) w.fx.push(o); }
+const GUN = { ...WEAPONS.auto, size: 0.35 }; // 戦闘機の機関砲。命中の演出だけを艦の機関砲より小さくする
 
 // 目標の優先度: 艦種ごとに得意な相手が違う
 const PREF = {
@@ -63,7 +67,7 @@ export function systemStep(w, s, dt) {
     s.fight = w.time - s.lastHit < (s.hot ? 4 : 2) / s.pace || s.hot && s.fleets.some(id => w.fleets.get(id)?.engaged); // 決着後も最後の爆発が収まるまでは続ける
   }
   // 会戦中はこの星系の時間だけを緩める。以下の dt と速度はすべて星系内の時間 (s.ct) が基準
-  s.pace += Math.max(-0.5 * dt, Math.min(0.5 * dt, (s.fight ? BATTLE_PACE : 1) - s.pace));
+  s.pace += Math.max(-0.5 * dt, Math.min(0.5 * dt, (s.fight || s.pilot ? BATTLE_PACE : 1) - s.pace)); // pilot: 会戦モードで戦闘機を操縦している間は、撃ち合いが途切れても速さを変えない
   dt *= s.pace; s.ct += dt;
   // 惑星位置 (障害物回避用)
   const pl = s.pp || (s.pp = s.planets.map(() => ({ x: 0, y: 0, z: 0 })));
@@ -74,7 +78,7 @@ export function systemStep(w, s, dt) {
   }
   if (s.hot) {
     gU.clear(); for (const u of U) if (!u.dead && !u.disabled && u.delay <= 0) gU.add(u);
-    for (const c of s.craft) gU.add(c);
+    gC.clear(); for (const c of s.craft) gC.add(c);
   }
   gM.clear(); for (const m of s.missiles) gM.add(m);
   for (let i = 0; i < U.length; i++) {
@@ -84,7 +88,7 @@ export function systemStep(w, s, dt) {
     if (!u.st) move(w, s, u, dt, pl);
     if (s.hot && !u.disabled && u.wps.length) weapons(w, s, u, dt);
     if (u.sh < u.shMax && w.time - u.lastHit > 7 / s.pace) u.sh = Math.min(u.shMax, u.sh + u.shMax * 0.045 * dt);
-    if (u.wing) carrier(w, s, u, dt);
+    if (u.wing) launch(w, s, u, dt);
   }
   if (s.craft.length) craftStep(w, s, dt);
   if (s.missiles.length) missileStep(w, s, dt);
@@ -105,17 +109,19 @@ function sense(w, s, u, dt) {
   const pref = PREF[u.cls], fl = u.fleet ? w.fleets.get(u.fleet) : null;
   for (const o of tmp) {
     if (o === u || o.dead) continue;
-    if (!isFoe(w, u.fac, o.fac)) { if (!o.craft && !o.st && u.fr.length < 5) { const d = Math.hypot(o.x - u.x, o.y - u.y, o.z - u.z); if (d < (o.len + u.len) * 1.1 + 0.6) u.fr.push(o); } continue; }
+    if (!isFoe(w, u.fac, o.fac)) { if (!o.st && u.fr.length < 5) { const d = Math.hypot(o.x - u.x, o.y - u.y, o.z - u.z); if (d < (o.len + u.len) * 1.1 + 0.6) u.fr.push(o); } continue; }
     if (o.st && !o.armed) continue;
     u.near.push(o);
-    if (o.craft) continue;
     const d = Math.hypot(o.x - u.x, o.y - u.y, o.z - u.z);
     let sc = (pref && pref[o.cls] || (o.armed ? 1 : 0.25)) / (1 + d / 7) * (1.5 - 0.6 * o.hull / o.hullMax);
     if (o.id === u.tgt) sc *= 1.35;
-    if (fl && fl.focus === o.id) sc *= 1.5;
+    if (fl && fl.focus === o.id) sc *= fl.aim || 1.5; // aim: 会戦モードの集中攻撃
     if (sc > bs) { bs = sc; best = o; }
   }
   if (u.near.length > 14) u.near.length = 14;
+  if (s.craft.length) { // 迎撃の届く範囲の敵機。主砲が狙う艦が一覧からあふれないように、艦とは分けて数える
+    let n = 0; gC.query(u.x, u.y, u.z, 6 + u.len * 0.4, tmp); for (const o of tmp) if (!o.dead && isFoe(w, u.fac, o.fac)) { u.near.push(o); if (++n >= 10) break; }
+  }
   u.tgt = best ? best.id : (fl && fl.focus) || 0;
 }
 
@@ -179,6 +185,7 @@ function move(w, s, u, dt, pl) {
   }
   // 味方との分離
   if (s.hot) for (const o of u.fr) {
+    if (o.dead) continue; // 沈んだ僚艦は、次に見渡すまで一覧に残る
     const dx = u.x - o.x, dy = u.y - o.y, dz = u.z - o.z, d = Math.hypot(dx, dy, dz) || 0.01, need = (u.len + o.len) * 0.75 + 0.15;
     if (d < need) { const f = (need - d) / need * D.speed * 1.4 * Math.min(1, o.len / u.len); tvx += dx / d * f; tvy += (dy / d + (u.id > o.id ? 0.35 : -0.35)) * f; tvz += dz / d * f; }
   }
@@ -300,9 +307,9 @@ function pointDefense(w, s, u, q, W, dt) {
   }
   if (!b) return;
   q.cd = W.cd * w.rng.range(0.8, 1.2) / (0.4 + 0.6 * u.wep);
-  const hit = w.rng.chance(W.acc);
+  const hit = w.rng.chance(W.acc * (b.craft ? CRAFT[b.k].evade * (b.ctl ? b.ctl.dodge : 1) : 1));
   fx(w, s, { k: W.kind === 'inter' ? 'inter' : 'pd', u: u.id, q: q.i, x: b.x, y: b.y, z: b.z, hit });
-  if (hit) { b.hp -= W.dmg * u.dmgT; if (b.hp <= 0 && !b.dead) { b.dead = true; fx(w, s, { k: 'pop', x: b.x, y: b.y, z: b.z, sz: b.craft ? 0.12 : 0.08 }); if (b.craft) lostCraft(w, b); } }
+  if (hit && b.craft) hitCraft(w, s, b, W.dmg * u.dmgT, W.kind === 'inter'); else if (hit) { b.hp -= W.dmg * u.dmgT; if (b.hp <= 0 && !b.dead) { b.dead = true; fx(w, s, { k: 'pop', x: b.x, y: b.y, z: b.z, sz: 0.08 }); } }
 }
 
 function projStep(w, s, dt) {
@@ -314,7 +321,7 @@ function projStep(w, s, dt) {
     const r = Math.hypot(p.x - p.px, p.y - p.py, p.z - p.pz) / 2 + 1.4;
     let hit = null, hs = 2;
     if (s.hot) { gU.query((p.x + p.px) / 2, (p.y + p.py) / 2, (p.z + p.pz) / 2, r, tmp);
-      for (const o of tmp) { if (o.craft || o.dead || !isFoe(w, p.fac, o.fac)) continue; const h = segHit(p, o); if (h < hs) { hs = h; hit = o; } } }
+      for (const o of tmp) { if (o.dead || !isFoe(w, p.fac, o.fac)) continue; const h = segHit(p, o); if (h < hs) { hs = h; hit = o; } } }
     if (hit) {
       const x = p.px + (p.x - p.px) * hs, y = p.py + (p.y - p.py) * hs, z = p.pz + (p.z - p.pz) * hs, R = hit.R, dx = x - hit.x, dy = y - hit.y, dz = z - hit.z;
       HP.x = R[0] * dx + R[1] * dy + R[2] * dz; HP.y = R[3] * dx + R[4] * dy + R[5] * dz; HP.z = R[6] * dx + R[7] * dy + R[8] * dz;
@@ -340,29 +347,32 @@ function missileStep(w, s, dt) {
   const A = s.missiles; let n = 0;
   for (let i = 0; i < A.length; i++) {
     const m = A[i]; if (m.dead) continue;
-    const W = m.bomb ? BOMB : WEAPONS[m.k]; m.life -= dt; m.px = m.x; m.py = m.y; m.pz = m.z;
-    let t = w.units.get(m.tgt);
-    if (!t || t.dead || t.disabled || t.sys !== s.id) { // 目標喪失時は近くの敵へ再捕捉
-      t = null; if (s.hot && !m.re) { m.re = 1; gU.query(m.x, m.y, m.z, 5, tmp); for (const o of tmp) if (!o.craft && !o.dead && isFoe(w, m.fac, o.fac)) { t = o; m.tgt = o.id; m.re = 0; break; } }
+    const W = m.W || (m.bomb ? BOMB : WEAPONS[m.k]); /* W・to・by: 操縦する戦闘機の誘導弾の性能・狙う艦載機・撃った機 (battle/flight.js) */ m.life -= dt; m.px = m.x; m.py = m.y; m.pz = m.z;
+    let t = m.to && !m.to.dead ? m.to : w.units.get(m.tgt);
+    if (!t || t.dead || t.disabled || !t.craft && t.sys !== s.id) { // 目標喪失時は近くの敵へ再捕捉
+      t = null; if (s.hot && !m.re) { m.re = 1; gU.query(m.x, m.y, m.z, 5, tmp); for (const o of tmp) if (!o.dead && isFoe(w, m.fac, o.fac)) { t = o; m.tgt = o.id; m.re = 0; break; } }
     }
     const v = Math.hypot(m.vx, m.vy, m.vz) || 0.01; let dx = m.vx / v, dy = m.vy / v, dz = m.vz / v;
     if (t) {
       let gx = t.x - m.x, gy = t.y - m.y, gz = t.z - m.z; const d = Math.hypot(gx, gy, gz) || 0.01, tt = d / W.speed * 0.8;
       gx += t.vx * tt; gy += t.vy * tt; gz += t.vz * tt; const g = Math.hypot(gx, gy, gz) || 0.01; gx /= g; gy /= g; gz /= g;
-      const wob = Math.sin(s.ct * 5 + m.spin) * 0.12; gy += wob;
+      const wob = m.W ? 0 : Math.sin(s.ct * 5 + m.spin) * 0.12; gy += wob;
       const ang = Math.acos(Math.max(-1, Math.min(1, dx * gx + dy * gy + dz * gz))), k = Math.min(1, W.turnR * dt / Math.max(0.01, ang));
       dx += (gx - dx) * k; dy += (gy - dy) * k; dz += (gz - dz) * k; const l = Math.hypot(dx, dy, dz) || 1; dx /= l; dy /= l; dz /= l;
     }
     const nv = Math.min(W.speed, v + W.accel * dt); m.vx = dx * nv; m.vy = dy * nv; m.vz = dz * nv;
     m.x += m.vx * dt; m.y += m.vy * dt; m.z += m.vz * dt;
-    if (t && segHit(m, t) < 2) {
+    if (t && t.craft) { if (passBy(m, t) < W.fuse) { if (hitCraft(w, s, t, m.dmg, true)) m.by.kills++; else fx(w, s, { k: 'pop', x: m.x, y: m.y, z: m.z, sz: 0.1 }); continue; } }
+    else if (t && segHit(m, t) < 2) {
       const R = t.R, ex = m.x - t.x, ey = m.y - t.y, ez = m.z - t.z; HP.x = R[0] * ex + R[1] * ey + R[2] * ez; HP.y = R[3] * ex + R[4] * ey + R[5] * ez; HP.z = R[6] * ex + R[7] * ey + R[8] * ez;
-      hurt(w, s, t, m.dmg, W, w.units.get(m.src) || m, HP); continue;
+      hurt(w, s, t, m.dmg, W, w.units.get(m.src) || m, HP); if (t.dead && m.by) m.by.kills++; continue;
     }
     if (m.life > 0) A[n++] = m; else fx(w, s, { k: 'pop', x: m.x, y: m.y, z: m.z, sz: 0.05 });
   }
   A.length = n;
 }
+// 線分 (px→x) を通った弾と、艦載機との最も近い距離
+function passBy(m, t) { const ux = m.x - m.px, uy = m.y - m.py, uz = m.z - m.pz, ax = t.x - m.px, ay = t.y - m.py, az = t.z - m.pz, k = Math.max(0, Math.min(1, (ax * ux + ay * uy + az * uz) / (ux * ux + uy * uy + uz * uz || 1))); return Math.hypot(ax - ux * k, ay - uy * k, az - uz * k); }
 const BOMB = { ...WEAPONS.torp, speed: 5, turnR: 2, life: 2.5, size: 1.6 };
 
 // ---- 損傷 --------------------------------------------------------------
@@ -401,75 +411,92 @@ export function destroy(w, s, u, src) {
   const D = DEF(u.cls), big = u.len > 0.9 ? 4 : u.len > 0.5 ? 3 : u.len > 0.33 ? 2 : 1, val = (D.cost.alloys || 0) * 0.28 + (D.cost.minerals || 0) * 0.1;
   const r = w.rng, wr = { id: w.nextId++, x: u.x, y: u.y, z: u.z, x0: u.x, y0: u.y, z0: u.z, vx: Math.max(-0.12, Math.min(0.12, u.vx * 0.12)) * s.pace, vy: u.vy * 0.08 * s.pace, vz: Math.max(-0.12, Math.min(0.12, u.vz * 0.12)) * s.pace, t: w.time, pace: s.pace, cls: u.cls, fac: u.fac, st: u.st, len: u.len, val, tier: u.tier, pieces: [], q: [u.qx, u.qy, u.qz, u.qw] };
   for (let i = 0; i < big; i++) wr.pieces.push({ vx: r.gauss() * 0.13, vy: r.gauss() * 0.1, vz: (i / Math.max(1, big - 1) - 0.5) * 0.24 + r.gauss() * 0.04, ax: r.gauss(), ay: r.gauss(), az: r.gauss(), w: r.range(0.05, 0.28) });
-  s.wrecks.push(wr); if (s.wrecks.length > 40) s.wrecks.shift();
+  s.wrecks.push(wr); if (s.wrecks.length > (w.wreckMax || 40)) s.wrecks.shift();
   fx(w, s, { k: 'die', u: u.id, wr: wr.id, x: u.x, y: u.y, z: u.z, vx: u.vx, vy: u.vy, vz: u.vz, len: u.len, st: u.st, cls: u.cls });
   w.onDestroyed(s, u, src);
 }
 
-// ---- 空母と艦載機 --------------------------------------------------------
-function carrier(w, s, u, dt) {
+// ---- 艦載機の発艦・攻撃・帰艦 (空母・ドレッドノート・戦艦・巡洋艦) -----------------------------------
+const leaving = fl => !!fl && (fl.retreat || fl.order?.k === 'flee'); // 退却・敗走する艦隊は発艦させず、出ている機を呼び戻す
+function launch(w, s, u, dt) {
   const g = u.wing; g.rel -= dt;
   for (let i = g.back.length - 1; i >= 0; i--) { g.back[i].t -= dt; if (g.back[i].t <= 0) { g[g.back[i].k]++; g.back.splice(i, 1); } }
-  if (!s.hot || g.rel > 0 || u.disabled) return;
+  if (!s.hot || g.rel > 0 || u.disabled || leaving(w.fleets.get(u.fleet))) return;
   const t = w.units.get(u.tgt); if (!t || t.dead || t.sys !== s.id) return;
   if (Math.hypot(t.x - u.x, t.y - u.y, t.z - u.z) > 26) return;
   const k = g.fighter > 0 && (g.fighter >= g.bomber) ? 'fighter' : g.bomber > 0 ? 'bomber' : g.fighter > 0 ? 'fighter' : null;
   if (!k) return;
-  g[k]--; g.rel = 0.45; const C = CRAFT[k], R = u.R, sd = (g.fighter + g.bomber) & 1 ? 1 : -1;
-  s.craft.push({ craft: true, id: w.nextId++, k, fac: u.fac, home: u.id, x: u.x + R[0] * sd * u.len * 0.13, y: u.y + R[1] * sd * u.len * 0.13, z: u.z + R[2] * sd * u.len * 0.13, px: u.x, py: u.y, pz: u.z, vx: u.vx + R[6] * 1.5 + R[0] * sd * 0.6, vy: u.vy + R[7] * 1.5, vz: u.vz + R[8] * 1.5 + R[2] * sd * 0.6, hp: C.hp * u.dmgT, len: C.len, ammo: C.ammo, cd: w.rng.range(0, 0.5), tgt: 0, st: 0, t: 1.6, seed: w.rng.range(0, 6.28), slot: (g.fighter + g.bomber) % 6, dead: false, dm: u.dmgT, scan: 0 });
+  g[k]--; g.rel = Math.min(0.45, 6 / (SHIPS[u.cls].wing[0] + SHIPS[u.cls].wing[1])); /* 搭載数の多い艦ほど続けざまに出し、全機が 6 秒ほどで出払う */ const C = CRAFT[k], R = u.R, sd = (g.fighter + g.bomber) & 1 ? 1 : -1;
+  s.craft.push({ craft: true, id: w.nextId++, k, fac: u.fac, home: u.id, x: u.x + R[0] * sd * u.len * 0.13, y: u.y + R[1] * sd * u.len * 0.13, z: u.z + R[2] * sd * u.len * 0.13, px: u.x, py: u.y, pz: u.z, vx: u.vx + R[6] * 1.5 + R[0] * sd * 0.6, vy: u.vy + R[7] * 1.5, vz: u.vz + R[8] * 1.5 + R[2] * sd * 0.6, hp: C.hp * u.dmgT, sh: (C.sh || 0) * u.dmgT, shMax: (C.sh || 0) * u.dmgT, hitT: -9, len: C.len, ammo: C.ammo, cd: w.rng.range(0, 0.5), tgt: 0, st: 0, t: 1.6, seed: w.rng.range(0, 6.28), slot: (g.fighter + g.bomber) % 6, dead: false, dm: u.dmgT, scan: 0 });
+  const c = s.craft[s.craft.length - 1]; fx(w, s, { k: 'sortie', x: c.x, y: c.y, z: c.z, vx: c.vx, vy: c.vy, vz: c.vz });
 }
+const SEEK_BIG = [[gU, 15]], SEEK = [...SEEK_BIG, [gC, 8]]; // 艦載機が目標を探す範囲。爆撃機は艦だけを狙う
 function lostCraft(w, c) { const h = w.units.get(c.home); if (h && h.wing) h.wing.back.push({ k: c.k, t: 45 }); } // 補充には時間がかかる
+// 艦載機への命中: シールド、機体の順に削る。落としたら true。hard: 強い一撃なので、空走せずにその場で爆発する (演出だけの違い)
+const REST = 3, REGEN = 0.35; // 撃たれなくなってから戻り始めるまでの秒数と、1 秒に戻る割合
+export function hitCraft(w, s, c, dmg, hard) {
+  if (c.dead) return false; if (c.ctl) dmg *= c.ctl.tough; c.hitT = s.ct;
+  if (c.sh > 0) { const d = Math.min(c.sh, dmg); c.sh -= d; dmg -= d; fx(w, s, { k: 'csh', c }); }
+  if (dmg <= 0) return false; c.hp -= dmg; if (c.hp > 0) return false; downCraft(w, s, c, hard); return true;
+}
+export function downCraft(w, s, c, hard) { c.dead = true; c.hp = Math.min(0, c.hp); c.hard = !!hard; lostCraft(w, c); fx(w, s, { k: 'down', c }); }
 function craftStep(w, s, dt) {
   const A = s.craft; let n = 0;
   for (let i = 0; i < A.length; i++) {
     const c = A[i]; if (c.dead) continue;
     const C = CRAFT[c.k]; c.px = c.x; c.py = c.y; c.pz = c.z; c.t -= dt; c.cd -= dt; c.scan -= dt;
+    if (c.sh < c.shMax && s.ct - c.hitT > REST) c.sh = Math.min(c.shMax, c.sh + c.shMax * REGEN * dt);
+    if (c.ctl) { c.ctl.step(w, s, c, dt); if (!c.dead) A[n++] = c; continue; } // プレイヤーが操縦している機 (battle/flight.js)
     const home = w.units.get(c.home), homeOk = home && !home.dead && home.sys === s.id;
-    if (!homeOk) { c.orphan = (c.orphan || 0) + dt; if (c.orphan > 14 || !s.hot) { fx(w, s, { k: 'pop', x: c.x, y: c.y, z: c.z, sz: 0.06 }); continue; } }
+    if (!homeOk) { c.orphan = (c.orphan || 0) + dt; if (c.orphan > 14 || !s.hot) { c.dead = true; lostCraft(w, c); /* 母艦が星系を離れただけなら、あとで補充される */ fx(w, s, { k: 'pop', x: c.x, y: c.y, z: c.z, sz: 0.06 }); continue; } }
     if (c.scan <= 0 && s.hot && c.st !== 2) { // 目標選択
-      c.scan = 1.2; gU.query(c.x, c.y, c.z, 15, tmp); let b = null, bs = -1;
-      for (const o of tmp) {
+      c.scan = 1.2; let b = null, bs = -1;
+      for (const [G, r] of c.k === 'fighter' ? SEEK : SEEK_BIG) for (const o of G.query(c.x, c.y, c.z, r, tmp)) {
         if (o.dead || !isFoe(w, c.fac, o.fac)) continue; const d = Math.hypot(o.x - c.x, o.y - c.y, o.z - c.z);
         const pr = c.k === 'fighter' ? (o.craft ? (o.k === 'bomber' ? 3 : 2) : o.len < 0.45 ? 1 : 0.6) : o.craft ? 0 : Math.min(3, 0.4 + o.len * 1.6);
         const sc = pr / (1 + d / 6); if (sc > bs) { bs = sc; b = o; }
       }
-      c.to = b; if (!b && c.t < 0) c.st = 2;
+      if (!b && homeOk) { const o = w.units.get(home.tgt); if (o && !o.dead && o.sys === s.id) b = o; } // 近くに敵がいなければ、母艦の目標へ向かう
+      c.to = b; if (!b && c.t < 0 || homeOk && leaving(w.fleets.get(home.fleet))) c.st = 2;
     }
     let t = c.to; if (t && (t.dead || t.disabled || (!t.craft && t.sys !== s.id))) t = c.to = null;
     if (c.ammo <= 0 || !s.hot) c.st = 2;
     let gx = c.vx, gy = c.vy, gz = c.vz, v = C.speed;
     if (c.st === 2 && homeOk) { // 帰艦
       gx = home.x - c.x; gy = home.y - c.y; gz = home.z - c.z; const d = Math.hypot(gx, gy, gz);
-      if (d < home.len * 0.35 + 0.1) { home.wing.back.push({ k: c.k, t: 9 }); continue; }
+      if (d < home.len * 0.35 + 0.1) { c.dead = true; /* 追っていた敵機が、もういない機を撃ち続けないように */ home.wing.back.push({ k: c.k, t: 9 }); continue; }
       if (d < 1.5) v = Math.max(1.2, v * 0.5);
     } else if (t && c.t < 0) {
       gx = t.x - c.x; gy = t.y - c.y; gz = t.z - c.z; const d = Math.hypot(gx, gy, gz) || 0.01;
       if (c.st === 0) { // 編隊を組んで接近
+        if (c.k === 'fighter' && !t.craft && d < C.range + 2.5) v *= 0.5; // 艦を撃つ間は速度を落とし、一度の接近で続けて撃つ
         gx += Math.cos(c.slot * 1.05) * Math.min(1, d * 0.12); gy += Math.sin(c.slot * 2.1) * Math.min(0.6, d * 0.08);
         const fd = (gx * c.vx + gy * c.vy + gz * c.vz) / (d * (Math.hypot(c.vx, c.vy, c.vz) || 1));
         if (d < C.range + (t.len || 0) * 0.4 && fd > 0.8 && c.cd <= 0) {
           c.cd = C.cd; c.ammo--;
           if (c.k === 'fighter') {
             fx(w, s, { k: 'cgun', x: c.x, y: c.y, z: c.z, tx: t.x, ty: t.y, tz: t.z });
-            if (w.rng.chance(0.55)) { if (t.craft) { t.hp -= C.dmg * c.dm; if (t.hp <= 0 && !t.dead) { t.dead = true; lostCraft(w, t); fx(w, s, { k: 'pop', x: t.x, y: t.y, z: t.z, sz: 0.12 }); } } else { const h = surf(t, c, w.rng); hurt(w, s, t, C.dmg * c.dm, WEAPONS.auto, home || c, h); } }
+            if (w.rng.chance(0.55)) { if (t.craft) { if (!t.ctl || w.rng.chance(t.ctl.dodge)) hitCraft(w, s, t, C.dmg * c.dm); } else { const h = surf(t, c, w.rng); hurt(w, s, t, C.dmg * c.dm, GUN, home || c, h); } }
           } else {
             s.missiles.push({ k: 'torp', bomb: 1, x: c.x, y: c.y, z: c.z, px: c.x, py: c.y, pz: c.z, vx: c.vx, vy: c.vy, vz: c.vz, life: 2.5, hp: 2.5, dmg: C.dmg * c.dm, src: c.home, fac: c.fac, tgt: t.id, id: w.nextId++, dead: false, spin: 0, len: 0.07 });
             fx(w, s, { k: 'claunch', x: c.x, y: c.y, z: c.z });
           }
         }
-        if (d < 0.5 + (t.len || 0) * 0.55) { c.st = 1; c.br = 1.1 + w.rng.next(); c.bx = w.rng.gauss(); c.by = w.rng.gauss(); c.bz = w.rng.gauss(); }
+        if (d < 0.5 + (t.len || 0) * 0.55) { c.st = 1; c.br = (c.k === 'fighter' ? 0.7 : 1.1) + w.rng.next(); c.bx = w.rng.gauss(); c.by = w.rng.gauss(); c.bz = w.rng.gauss(); }
       } else { c.br -= dt; gx = c.vx + c.bx * 3 - gx / d * 2; gy = c.vy * 0.5 + c.by * 2 - gy / d * 2; gz = c.vz + c.bz * 3 - gz / d * 2; if (c.br <= 0) c.st = 0; }
     }
-    avoid2(s, c); const g = Math.hypot(gx, gy, gz) || 1, k = Math.min(1, C.acc * dt / C.speed);
-    c.vx += (gx / g * v - c.vx) * k + AV[0] * dt * 6; c.vy += (gy / g * v - c.vy) * k + AV[1] * dt * 6; c.vz += (gz / g * v - c.vz) * k + AV[2] * dt * 6;
+    if ((w.tick + c.id) % 2 === 0 || c.ax === undefined) { avoid2(s, c); c.ax = AV[0]; c.ay = AV[1]; c.az = AV[2]; } // 機数が多いので 2 刻みに 1 回だけ調べ直す
+    const g = Math.hypot(gx, gy, gz) || 1, k = Math.min(1, C.acc * dt / C.speed);
+    c.vx += (gx / g * v - c.vx) * k + c.ax * dt * 6; c.vy += (gy / g * v - c.vy) * k + c.ay * dt * 6; c.vz += (gz / g * v - c.vz) * k + c.az * dt * 6;
     c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt;
     A[n++] = c;
   }
   A.length = n;
 }
+const NEAR = [[gU, 1.3], [gC, 0.2]];
 function avoid2(s, c) { // 大型艦と天体への衝突回避
   AV[0] = AV[1] = AV[2] = 0;
-  if (s.hot) { gU.query(c.x, c.y, c.z, 1.3, tmp2); for (const o of tmp2) { if (o === c || o.dead) continue; const dx = c.x - o.x, dy = c.y - o.y, dz = c.z - o.z, d = Math.hypot(dx, dy, dz) || 0.01, r = o.craft ? 0.16 : o.len * 0.42; if (d < r) { const f = (r - d) / r; AV[0] += dx / d * f; AV[1] += dy / d * f; AV[2] += dz / d * f; } } }
+  if (s.hot) for (const [G, q] of NEAR) for (const o of G.query(c.x, c.y, c.z, q, tmp2)) { if (o === c || o.dead) continue; const dx = c.x - o.x, dy = c.y - o.y, dz = c.z - o.z, d = Math.hypot(dx, dy, dz) || 0.01, r = o.craft ? 0.2 : o.len * 0.42; if (d < r) { const f = (r - d) / r; AV[0] += dx / d * f; AV[1] += dy / d * f; AV[2] += dz / d * f; } }
   const pl = s.pp; for (let i = 0; i < pl.length; i++) { const r = s.planets[i].r * 1.1, dx = c.x - pl[i].x, dy = c.y - pl[i].y, dz = c.z - pl[i].z, d = Math.hypot(dx, dy, dz); if (d < r + 0.6) { AV[0] += dx / d * 2; AV[1] += dy / d * 2; AV[2] += dz / d * 2; } }
 }
-export { rangePower, basis };
+export { rangePower, basis, segHit };

@@ -3,6 +3,7 @@ import { Geo, MAT, POLY } from './geo.js';
 import { SHIPS, CRAFT } from '../sim/data.js';
 import { hashStr } from '../sim/rng.js';
 import { capital } from './capitalgeo.js';
+import { fighterGeometry, fighterJets } from './fightergeo.js';
 const H = MAT.hull, H2 = MAT.hull2, D = MAT.dark, ME = MAT.mech, T = MAT.trim, WN = MAT.win, WB = MAT.winb, RD = MAT.rad;
 
 // 断面列から z での外形を補間
@@ -25,7 +26,8 @@ class Ship {
   light(x, y, z, c, b = 0) { this.lights.push({ x, y, z, c, b }); this.g.box(x, y, z, this.u * 0.35, this.u * 0.35, this.u * 0.5, c === 'r' ? MAT.red : MAT.winb); }
   windows(z0, z1, rows = 1, side = true, M = WN) { if (this.lod) return; const g = this.g, u = this.u, L = this.L; for (let q = 0; q < rows; q++) for (let z = z0 * L; z < z1 * L; z += u * 1.5) { if (this.r.chance(0.35)) continue; const S = at(this.S, z); const y = S.y + (q - (rows - 1) / 2) * u * 1.3, x = S.w / 2 * 1.005; for (const s of [-1, 1]) g.box(s * x, y, z, u * 0.12, u * 0.26, u * 0.7, M); } }
   // 上部構造: 都市のようにせず、低く傾斜した装甲艦橋にまとめる
-  bridge(z, w = 0.07, h = 0.035, l = 0.09, x = 0) { const g = this.g, L = this.L, Y = this.top(z * L, 0), X = x * L; g.box(X, Y + h * L * 0.35, z * L, w * L * 1.25, h * L * 0.9, l * L * 1.25, H2, 0.82, 0.8, -l * L * 0.08); g.box(X, Y + h * L * 1.1, z * L - l * L * 0.08, w * L * 0.8, h * L * 0.75, l * L * 0.72, H, 0.72, 0.7, -l * L * 0.1); if (this.lod) return; g.box(X, Y + h * L * 1.18, z * L + l * L * 0.21, w * L * 0.56, h * L * 0.16, l * L * 0.06, WN); g.box(X, Y + h * L * 1.62, z * L - l * L * 0.18, w * L * 0.18, h * L * 0.45, l * L * 0.2, ME); g.rod([X, Y + h * L * 1.6, z * L - l * L * 0.25], [X, Y + h * L * 3.2, z * L - l * L * 0.3], this.u * 0.09); g.at(X + w * L * 0.22, Y + h * L * 1.75, z * L - l * L * 0.2, -0.5); g.cyl(0, 0, 0, this.u * 0.2, this.u * 0.75, this.u * 0.4, 10, ME); g.pop(); }
+  // br は艦橋の窓のすぐ前。艦橋からの視点を置く
+  bridge(z, w = 0.07, h = 0.035, l = 0.09, x = 0) { const g = this.g, L = this.L, Y = this.top(z * L, 0), X = x * L; this.br = { x: X, y: Y + h * L * 1.3, z: z * L + l * L * 0.27 }; g.box(X, Y + h * L * 0.35, z * L, w * L * 1.25, h * L * 0.9, l * L * 1.25, H2, 0.82, 0.8, -l * L * 0.08); g.box(X, Y + h * L * 1.1, z * L - l * L * 0.08, w * L * 0.8, h * L * 0.75, l * L * 0.72, H, 0.72, 0.7, -l * L * 0.1); if (this.lod) return; g.box(X, Y + h * L * 1.18, z * L + l * L * 0.21, w * L * 0.56, h * L * 0.16, l * L * 0.06, WN); g.box(X, Y + h * L * 1.62, z * L - l * L * 0.18, w * L * 0.18, h * L * 0.45, l * L * 0.2, ME); g.rod([X, Y + h * L * 1.6, z * L - l * L * 0.25], [X, Y + h * L * 3.2, z * L - l * L * 0.3], this.u * 0.09); g.at(X + w * L * 0.22, Y + h * L * 1.75, z * L - l * L * 0.2, -0.5); g.cyl(0, 0, 0, this.u * 0.2, this.u * 0.75, this.u * 0.4, 10, ME); g.pop(); }
   greeble(n, z0, z1, f = 'TBLR') { if (this.lod) return; const g = this.g, L = this.L, u = this.u, r = this.r; for (let i = 0; i < n; i++) { const s = f[r.int(0, f.length - 1)], z = r.range(z0, z1) * L, S = at(this.S, z), q = r.next(), a = u * r.range(0.5, 1.7), b = u * r.range(0.4, 1.3), h = u * r.range(0.14, 0.5), M = q < 0.4 ? ME : q < 0.75 ? H2 : q < 0.93 ? H : D; let m; if (s === 'T' || s === 'B') { const x = r.range(-0.42, 0.42) * S.w * 0.72; const y = s === 'T' ? this.top(z, x) : this.bot(z); m = [x, y, z, s === 'T' ? 0 : Math.PI]; } else { const d = s === 'L' ? 1 : -1; m = [d * S.w / 2, S.y + r.range(-0.25, 0.25) * S.h, z, -d * Math.PI / 2]; }
       g.at(m[0], m[1], m[2], 0, 0, m[3]); if (q < 0.72) g.box(0, h * 0.3, 0, a, h, b * 1.4, M, 0.86, 0.9); else if (q < 0.86) { g.cyl(0, h * 0.4, 0, h * 0.55, h * 0.55, b * 2.4, 7, M); } else { g.cylY(0, h * 0.5, 0, a * 0.4, a * 0.32, h, 8, M); } g.pop(); } }
   pipes(n, z0, z1) { if (this.lod) return; const g = this.g, L = this.L, r = this.r; for (let i = 0; i < n; i++) { const a = r.range(z0, z1 - 0.05), b = Math.min(z1, a + r.range(0.06, 0.22)), s = r.chance(0.5) ? 1 : -1, S = at(this.S, a * L), S2 = at(this.S, b * L), y = r.range(-0.3, 0.3); g.rod([s * S.w * 0.505, S.y + S.h * y, a * L], [s * S2.w * 0.505, S2.y + S2.h * y, b * L], this.u * 0.13, ME, 5); } }
@@ -107,10 +109,10 @@ export function shipModel(style, cls, lod) {
   const key = style + cls + lod; let m = cache.get(key); if (m) return m; const s = new Ship(style, cls, lod), g = s.g, L = s.L, em = EMBLEM[style], civ = CIV[cls], cap = cls === 'battleship' || cls === 'dreadnought';
   if (civ) { civ(s); if (style !== 'scrap') s.emblem(cls === 'miner' || cls === 'transport' ? -0.1 : 0.36, 0.022, em); }
   else if (cap) capital(s, SHIPS[cls].mounts, TURRET); // 戦艦・ドレッドノートは専用の造形
-  else { STYLE[style](s, bulk[cls]); s.emblem(0.04, 0.02, em); if (cls === 'carrier') { const y = 0; s.hangar(-0.16, 0.2, y, 0.05); const Y = s.top(0) + L * 0.012; g.box(L * 0.02, Y, 0.02 * L, L * 0.075, L * 0.018, L * 0.6, H2, 0.98, 0.98); if (!lod) for (let i = 0; i < 14; i++) g.box(L * 0.02, Y + L * 0.0098, (-0.24 + i * 0.04) * L, L * 0.004, L * 0.0015, L * 0.018, WB); } }
+  else { STYLE[style](s, bulk[cls]); s.emblem(0.04, 0.02, em); if (cls === 'carrier') { const y = 0; s.hangar(-0.16, 0.2, y, 0.05); const Y = s.top(0) + L * 0.012; s.br.y = Math.max(s.br.y, Y + L * 0.022); /* 飛行甲板より上から見る */ g.box(L * 0.02, Y, 0.02 * L, L * 0.075, L * 0.018, L * 0.6, H2, 0.98, 0.98); if (!lod) for (let i = 0; i < 14; i++) g.box(L * 0.02, Y + L * 0.0098, (-0.24 + i * 0.04) * L, L * 0.004, L * 0.0015, L * 0.018, WB); } }
   if (lod < 2 && !cap) { const n = lod ? 0 : Math.round(30 + L * 1.5); s.greeble(n, -0.4, 0.38); s.pipes(Math.round(6 + L * 0.12), -0.38, 0.3); if (!civ) { s.windows(-0.2, 0.18, s.big ? 2 : 1); s.antenna(-0.18, 0.045, 0.02); s.antenna(-0.24, 0.03, -0.025); g.tier = 1; s.greeble(lod ? 0 : 12, -0.3, 0.3, 'TB'); g.tier = 3; s.antenna(0.02, 0.05, 0.03); s.greeble(lod ? 0 : 14, -0.35, 0.35); g.tier = 0; } }
   s.rcs(); if (!cap) s.mounts(); const S = at(s.S, -0.05 * L), t = s.S[s.S.length - 1]; s.light(S.w / 2 + s.u * 0.2, S.y, -0.05 * L, 'b'); s.light(-S.w / 2 - s.u * 0.2, S.y, -0.05 * L, 'r'); const [by, bz] = s.beacon || [s.top(-0.3 * L) + s.u * 0.3, -0.3 * L]; s.light(0, by, bz, 'w', 1);
-  m = { geo: g.build(), tris: g.count, L, eng: s.eng, lights: s.lights, rcs: s.rc, mounts: s.mt, w: Math.max(...s.S.map(q => q.w)), h: s.tall || Math.max(...s.S.map(q => q.h)), u: s.u }; cache.set(key, m); return m;
+  m = { geo: g.build(), tris: g.count, L, eng: s.eng, lights: s.lights, rcs: s.rc, mounts: s.mt, br: s.br, w: Math.max(...s.S.map(q => q.w)), h: s.tall || Math.max(...s.S.map(q => q.h)), u: s.u }; cache.set(key, m); return m;
 }
 // ---- 砲塔 (台座の上で旋回する body と、俯仰する barrel) ------------------------
 const tc = new Map();
@@ -128,4 +130,21 @@ export function turretModel(k) {
   else { b.box(0, 0.3, 0, 0.9, 0.5, 0.9, H2, 0.8, 0.8); r.box(0, 0.06, 0, 0.5, 0.42, 0.6, H); for (const x of [-0.12, 0.12]) for (const y of [-0.08, 0.1]) r.cyl(x, y, 0.75, 0.05, 0.05, 1.0, 6, ME); }
   const m = { body: b.build(), barrel: r.build(), py: k === 'pd' || k === 'auto' ? 0.5 : 0.45, tip: { main: 2.75, lance: 2.35, rail: 2.2, laser: 1.0, plasma: 1.5 }[k] || 1.25, xs: { main: [-0.45, 0, 0.45], rail: [-0.33, 0.33] }[k] || [0] }; tc.set(k, m); return m;
 }
-export function craftModel(k) { const key = 'c' + k; if (tc.has(key)) return tc.get(key); const g = new Geo(3), L = CRAFT[k].len * 100; if (k === 'fighter') { g.loft([{ z: -0.42 * L, w: 0.2 * L, h: 0.14 * L }, { z: 0.1 * L, w: 0.18 * L, h: 0.15 * L }, { z: 0.5 * L, w: 0.03 * L, h: 0.04 * L }], POLY.hex(), H); for (const x of [-1, 1]) { g.box(x * 0.26 * L, 0, -0.18 * L, 0.36 * L, 0.03 * L, 0.3 * L, H2, 0.9, 0.7); g.box(x * 0.44 * L, 0, -0.1 * L, 0.05 * L, 0.06 * L, 0.55 * L, T); } g.box(0, 0.075 * L, 0.05 * L, 0.09 * L, 0.05 * L, 0.18 * L, D, 0.6, 0.6); g.cyl(0, 0, -0.44 * L, 0.065 * L, 0.065 * L, 0.04 * L, 8, MAT.eng); } else { g.loft([{ z: -0.42 * L, w: 0.28 * L, h: 0.18 * L }, { z: 0.2 * L, w: 0.24 * L, h: 0.17 * L }, { z: 0.46 * L, w: 0.12 * L, h: 0.08 * L }], POLY.slab(0.3), H2); for (const x of [-1, 1]) { g.box(x * 0.3 * L, -0.02 * L, -0.1 * L, 0.36 * L, 0.04 * L, 0.4 * L, H, 0.85, 0.8); g.cyl(x * 0.26 * L, -0.09 * L, 0.02 * L, 0.05 * L, 0.05 * L, 0.5 * L, 7, MAT.white); g.cyl(x * 0.08 * L, 0, -0.44 * L, 0.055 * L, 0.055 * L, 0.04 * L, 8, MAT.eng); } g.box(0, 0.01 * L, 0.15 * L, 0.25 * L, 0.05 * L, 0.06 * L, T); } const m = { geo: g.build(), L }; tc.set(key, m); return m; }
+// fine: 間近で見る戦闘機の詳細な形
+export function craftModel(k, style, fine = false) {
+  // 所属が違っても同じ様式の機体は共有し、識別色だけをインスタンスに渡す。
+  const key = k === 'fighter' ? 'cfighter.' + style + (fine ? '+' : '') : 'c' + k;
+  if (tc.has(key)) return tc.get(key);
+  const L = CRAFT[k].len * 100;
+  const geo = k === 'fighter' ? fighterGeometry(style, fine ? 'near' : 'far', L) : bomberGeometry(L);
+  const model = { key, geo, L, jets: k === 'fighter' ? fighterJets(style) : null };
+  tc.set(key, model);
+  return model;
+}
+function bomberGeometry(L) {
+  const g = new Geo(3);
+  g.loft([{ z: -0.42 * L, w: 0.28 * L, h: 0.18 * L }, { z: 0.2 * L, w: 0.24 * L, h: 0.17 * L }, { z: 0.46 * L, w: 0.12 * L, h: 0.08 * L }], POLY.slab(0.3), H2);
+  for (const x of [-1, 1]) { g.box(x * 0.3 * L, -0.02 * L, -0.1 * L, 0.36 * L, 0.04 * L, 0.4 * L, H, 0.85, 0.8); g.cyl(x * 0.26 * L, -0.09 * L, 0.02 * L, 0.05 * L, 0.05 * L, 0.5 * L, 7, MAT.white); g.cyl(x * 0.08 * L, 0, -0.44 * L, 0.055 * L, 0.055 * L, 0.04 * L, 8, MAT.eng); }
+  g.box(0, 0.01 * L, 0.15 * L, 0.25 * L, 0.05 * L, 0.06 * L, T);
+  return g.build();
+}

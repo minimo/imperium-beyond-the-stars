@@ -34,13 +34,13 @@ export const SHIPS = {
     mounts: [m('laser', 0.22, 'T'), m('pd', 0.05, 'T'), m('pd', 0.05, 'B'), m('pd', -0.18, 'L'), m('pd', -0.18, 'R'), m('inter', -0.08, 'T')] },
   destroyer:  { jp: '駆逐艦', short: 'DD', mil: 1, len: 0.40, hull: 115, armor: 58,  flat: 0.6, shield: 42,  cruise: 21, speed: 1.7, acc: 1.5, turn: 1.15, cost: { alloys: 84, minerals: 25 }, time: 21, up: 1.4, cap: 3, ideal: 5.2,
     mounts: [m('rail', 0.24, 'T'), m('rail', -0.02, 'T'), m('rail', 0.12, 'B'), m('torp', 0.3, 'L'), m('torp', 0.3, 'R'), m('pd', -0.2, 'T')] },
-  cruiser:    { jp: '巡洋艦', short: 'CA', mil: 1, len: 0.62, hull: 250, armor: 150, flat: 1.2, shield: 100, cruise: 19, speed: 1.15, acc: 0.8, turn: 0.65, cost: { alloys: 165, minerals: 45 }, time: 34, up: 2.6, cap: 6, ideal: 6.4,
+  cruiser:    { jp: '巡洋艦', short: 'CA', mil: 1, len: 0.62, hull: 250, armor: 150, flat: 1.2, shield: 100, cruise: 19, speed: 1.15, acc: 0.8, turn: 0.65, cost: { alloys: 165, minerals: 45 }, time: 34, up: 2.6, cap: 6, ideal: 6.4, wing: [10, 0],
     mounts: [m('rail', 0.3, 'T'), m('rail', 0.17, 'T'), m('plasma', 0.02, 'L'), m('plasma', 0.02, 'R'), m('laser', 0.1, 'B'), m('laser', -0.16, 'B'), m('missile', -0.12, 'T'), m('missile', -0.2, 'T'), m('pd', -0.28, 'L'), m('pd', -0.28, 'R')] },
-  battleship: { jp: '戦艦', short: 'BB', mil: 1, len: 1.10, hull: 720, armor: 560, flat: 2.6, shield: 280, cruise: 17, speed: 0.72, acc: 0.34, turn: 0.28, cost: { alloys: 380, minerals: 110 }, time: 68, up: 5.8, cap: 14, ideal: 10, tech: 'capital',
+  battleship: { jp: '戦艦', short: 'BB', mil: 1, len: 1.10, hull: 720, armor: 560, flat: 2.6, shield: 280, cruise: 17, speed: 0.72, acc: 0.34, turn: 0.28, cost: { alloys: 380, minerals: 110 }, time: 68, up: 5.8, cap: 14, ideal: 10, tech: 'capital', wing: [20, 0],
     mounts: [m('main', 0.33, 'T'), m('main', 0.2, 'T'), m('main', -0.2, 'T'), m('main', 0.18, 'B'), m('laser', 0.08, 'L'), m('laser', 0.08, 'R'), m('laser', -0.08, 'L'), m('laser', -0.08, 'R'), m('missile', -0.05, 'B'), m('missile', -0.14, 'B'), m('pd', 0.24, 'L'), m('pd', 0.24, 'R'), m('pd', -0.3, 'L'), m('pd', -0.3, 'R')] },
-  carrier:    { jp: '空母', short: 'CVN', mil: 1, len: 1.20, hull: 620, armor: 320, flat: 1.8, shield: 260, cruise: 17, speed: 0.74, acc: 0.34, turn: 0.28, cost: { alloys: 400, minerals: 120 }, time: 72, up: 6.2, cap: 14, ideal: 15, tech: 'carrier', wing: [8, 5],
+  carrier:    { jp: '空母', short: 'CVN', mil: 1, len: 1.20, hull: 620, armor: 320, flat: 1.8, shield: 260, cruise: 17, speed: 0.74, acc: 0.34, turn: 0.28, cost: { alloys: 400, minerals: 120 }, time: 72, up: 6.2, cap: 14, ideal: 15, tech: 'carrier', wing: [40, 25],
     mounts: [m('laser', 0.34, 'T'), m('laser', 0.3, 'B'), m('inter', -0.1, 'T'), m('inter', -0.2, 'T'), m('pd', 0.2, 'L'), m('pd', 0.2, 'R'), m('pd', -0.25, 'L'), m('pd', -0.25, 'R'), m('pd', -0.3, 'T'), m('pd', -0.3, 'B')] },
-  dreadnought:{ jp: 'ドレッドノート', short: 'DN', mil: 1, len: 2.30, hull: 2700, armor: 2300, flat: 4.2, shield: 1000, cruise: 15, speed: 0.46, acc: 0.15, turn: 0.13, cost: { alloys: 1250, minerals: 420 }, time: 170, up: 17, cap: 40, ideal: 11.5, tech: 'dreadnought',
+  dreadnought:{ jp: 'ドレッドノート', short: 'DN', mil: 1, len: 2.30, hull: 2700, armor: 2300, flat: 4.2, shield: 1000, cruise: 15, speed: 0.46, acc: 0.15, turn: 0.13, cost: { alloys: 1250, minerals: 420 }, time: 170, up: 17, cap: 40, ideal: 11.5, tech: 'dreadnought', wing: [40, 0],
     mounts: [m('siege', 0.49, 'F'), m('main', 0.34, 'T'), m('main', 0.25, 'T'), m('main', 0.16, 'T'), m('main', -0.18, 'T'), m('main', -0.27, 'T'), m('lance', 0.26, 'B'), m('lance', 0.1, 'B'), m('lance', -0.14, 'B'), m('laser', 0.2, 'L'), m('laser', 0.2, 'R'), m('laser', 0.0, 'L'), m('laser', 0.0, 'R'), m('missile', -0.05, 'T'), m('missile', -0.09, 'T'), m('missile', -0.05, 'B'), m('pd', 0.3, 'L'), m('pd', 0.3, 'R'), m('pd', -0.32, 'L'), m('pd', -0.32, 'R')] },
   // 非戦闘艦
   science:    { jp: '科学調査船', short: 'SCI', len: 0.30, hull: 60,  armor: 10, flat: 0, shield: 30, cruise: 24, speed: 2.2, acc: 1.8, turn: 1.4, cost: { minerals: 60, alloys: 20 }, time: 12, up: 0.5, cap: 0, ideal: 9, mounts: [] },
@@ -56,10 +56,10 @@ export const MIL = Object.keys(SHIPS).filter(k => SHIPS[k].mil);
 export const CIVIL = Object.keys(SHIPS).filter(k => !SHIPS[k].mil);
 export const MAIN_LINE = ['dreadnought', 'battleship', 'carrier', 'cruiser', 'destroyer', 'frigate', 'corvette'];
 
-// 艦載機
+// 艦載機。各艦の搭載数は SHIPS の wing: [戦闘機, 爆撃機]。sh: シールド (爆撃機にはない)。evade は迎撃砲と迎撃ミサイルの命中率に掛ける倍率 (小さいほど落とされにくい)
 export const CRAFT = {
-  fighter: { len: 0.045, hp: 5, speed: 4.4, acc: 9, dmg: 1.3, cd: 0.22, range: 1.1, ammo: 40 },
-  bomber:  { len: 0.06, hp: 8, speed: 3.3, acc: 6, dmg: 26, cd: 1.0, range: 1.8, ammo: 2 },
+  fighter: { len: 0.075, hp: 5, sh: 2.5, speed: 4.4, acc: 9, dmg: 1.5, cd: 0.2, range: 2.2, ammo: 40, evade: 0.22 },
+  bomber:  { len: 0.10, hp: 12, speed: 3.3, acc: 6, dmg: 26, cd: 1.0, range: 1.8, ammo: 2, evade: 0.2 },
 };
 
 // ---- 施設 -------------------------------------------------------------

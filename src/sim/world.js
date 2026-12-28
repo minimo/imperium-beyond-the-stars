@@ -2,7 +2,7 @@
 import { RNG, hashStr } from './rng.js';
 import { SHIPS, STATIONS, DEF, TECHS, TECH, STARS, DT, LU, START_YEAR, TREATY, FORMATIONS } from './data.js';
 import { genGalaxy, planetPos } from './galaxy.js';
-import { makeUnit, stationPos, rangePower, basis } from './units.js';
+import { makeUnit, fitWing, stationPos, rangePower, basis } from './units.js';
 import { systemStep, fx, destroy } from './combat.js';
 import { makeFleet, removeFleet, fleetStep, reform, setOrders, unitsOf, fleetPower, findPath, canEnter, globalPos, mergeInto, splitFleet, safeNeighbor } from './fleet.js';
 import { econTick, moduleInit } from './economy.js';
@@ -82,6 +82,8 @@ export class World {
   static restore(o) {
     const w = Object.assign(Object.create(World.prototype), o, { planetPos }), L = new Set(w.units.values()), at = new Map(w.units); Object.setPrototypeOf(w.rng, RNG.prototype);
     for (const s of w.systems) { for (const u of s.units) { L.add(u); at.set(u.id, u); } for (const c of s.craft) at.set(c.id, c); }
+    const out = new Map(); for (const s of w.systems) for (const c of s.craft) if (!c.dead) { if (!out.has(c.home)) out.set(c.home, []); out.get(c.home).push(c); } // 母艦が去った星系に残っている機も数える
+    for (const u of L) fitWing(u, out.get(u.id)); // 搭載数が今より少なかったころのセーブ
     for (const u of L) for (const k of ['near', 'fr']) u[k] = u[k].map(i => at.get(i)).filter(Boolean); return w;
   }
 

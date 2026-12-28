@@ -5,7 +5,8 @@
   "scripts": {
     "build": "node build.mjs",
     "test:sim": "node tools/sim-test.mjs",
-    "test:browser": "node build.mjs && node build.mjs --dev && node tools/browser-test.mjs"
+    "test:browser": "node build.mjs && node build.mjs --dev && node tools/browser-test.mjs",
+    "test:battle": "node build.mjs && node build.mjs --dev && node tools/battle-test.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.25.0",
