@@ -62,7 +62,7 @@ class BattleApp {
   fullscreen() { const d = document; if (d.fullscreenElement) d.exitFullscreen?.(); else d.documentElement.requestFullscreen?.().catch(() => {}); }
   escape() { if (this.pending) this.pending = null; else if (this.hud.modal) this.hud.modal = null; else if (this.cine) this.cine = false; else if (this.eye.on) this.eye.leave(); else this.select(null); this.over.box = null; this.hud.menu = ''; this.hud.refresh(); }
   // ---- 選択 (艦隊だけ。敵の艦隊も選べるが命令は出せない) -------------------------------
-  select(ids, at, ship = 0) { if (this.phase !== 'fight') return; this.eye.leave(); this.ship = ship; const L = (ids || []).filter(i => this.w.fleets.has(i)); if (L.join() !== this.sel?.ids.join()) this.hud.menu = ''; this.watch = false; this.pending = null; this.sel = L.length ? { type: 'fleets', ids: L, at } : null; if (this.sel) this.center(); else if (this.cf && this.view.rig.follow === this.cf) this.view.rig.stop(); this.hud.refresh(); }
+  select(ids, at, ship = 0) { if (this.phase !== 'fight') return; this.eye.leave(); this.ship = ship; const L = (ids || []).filter(i => this.w.fleets.has(i)); if (L.join() !== this.sel?.ids.join()) this.hud.menu = ''; this.hud.shut = false; this.watch = false; this.pending = null; this.sel = L.length ? { type: 'fleets', ids: L, at } : null; if (this.sel) this.center(); else if (this.cf && this.view.rig.follow === this.cf) this.view.rig.stop(); this.hud.refresh(); }
   selectAll() { this.select(this.w.fleetsOf(this.w.player).map(f => f.id)); }
   toggle(id) { const L = this.selFleets().map(f => f.id); this.select(L.includes(id) ? L.filter(i => i !== id) : [...L, id], id); }
   selFleets(any) { const L = (this.sel?.ids || []).map(i => this.w.fleets.get(i)).filter(f => f && !f.dead); return any ? L : L.filter(f => f.fac === this.w.player); }
@@ -78,16 +78,16 @@ class BattleApp {
   command(k, a = {}, quiet) { let n = 0, er = ''; for (const f of this.selFleets()) { const r = this.w.order(this.w.player, f.id, k, a); if (r.ok) n++; else er = r.error; } if (!quiet || !n) this.report(n, er); this.hud.refresh(); return n; }
   report(n, er) { if (n) this.audio.ui('order'); else if (er) { this.hud.toast(er, 2, -1, true); this.audio.ui('error'); } }
   arm(k) { this.pending = { k }; }
-  resolve(x, y, p) { const k = this.pending.k, foe = p && this.foe(p); if (k === 'attack' && !foe) { this.pending = null; this.hud.refresh(); return; } this.pending = null; if (k === 'attack') this.attack(p); else this.moveTo(x, y); }
+  resolve(x, y, p) { const k = this.pending.k, foe = p && this.foe(p); if (k === 'attack' && !foe) { this.pending = null; this.hud.refresh(); return; } this.pending = null; if (k === 'attack' ? this.attack(p) : this.moveTo(x, y)) this.hud.done(); this.hud.refresh(); }
   foe(p) { const f = this.w.fleets.get(this.fleetOf(p)); return f && f.fac !== this.w.player ? f : null; }
   // 画面上の点が指す、戦場の面 (高さ 0) の位置。水平線より上なら null
   ground(x, y) { const S = this.w.field, r = this.view.rig, c = r.cam; V.set(x / innerWidth * 2 - 1, 1 - y / innerHeight * 2, 0.5).unproject(c).sub(c.position).normalize(); let h = r.y + c.position.y - S.y * LU; if (this.eye.on && V.y < 0) h = Math.max(1.5, Math.abs(h)); /* 艦に乗っているときは目が戦場の面とほぼ同じ高さか、面より下にある。下を指せば、いつもその方角の先になるようにする */ const t = -h / V.y; return t > 0 && t < 2500 ? { x: r.x + c.position.x + V.x * t - S.x * LU, z: r.z + c.position.z + V.z * t - S.z * LU } : null; }
-  // 複数の艦隊は、互いの位置関係を保ったまま動かす
+  // 複数の艦隊は、互いの位置関係を保ったまま動かす。通った命令の数を返す (attack も同じ)
   moveTo(x, y) {
-    const L = this.selFleets(), g = this.ground(x, y), w = this.w; if (!L.length) return; if (!g) { this.report(0, '移動先は戦場の面を指す'); return; } let cx = 0, cz = 0; for (const f of L) { cx += f.ax / L.length; cz += f.az / L.length; } let n = 0, er = '';
-    for (const f of L) { const r = w.order(w.player, f.id, 'move', { x: g.x + f.ax - cx, z: g.z + f.az - cz }); if (!r.ok) { er = r.error; continue; } n++; const S = w.field, p = { x: S.x * LU + r.x, y: S.y * LU + f.y0, z: S.z * LU + r.z }; this.over.ping.push({ t: 0, col: 'rgba(235,195,120,.95)', get: () => p }); } this.report(n, er); if (n) this.center(); this.hud.refresh();
+    const L = this.selFleets(), g = this.ground(x, y), w = this.w; if (!L.length) return 0; if (!g) { this.report(0, '移動先は戦場の面を指す'); return 0; } let cx = 0, cz = 0; for (const f of L) { cx += f.ax / L.length; cz += f.az / L.length; } let n = 0, er = '';
+    for (const f of L) { const r = w.order(w.player, f.id, 'move', { x: g.x + f.ax - cx, z: g.z + f.az - cz }); if (!r.ok) { er = r.error; continue; } n++; const S = w.field, p = { x: S.x * LU + r.x, y: S.y * LU + f.y0, z: S.z * LU + r.z }; this.over.ping.push({ t: 0, col: 'rgba(235,195,120,.95)', get: () => p }); } this.report(n, er); if (n) this.center(); this.hud.refresh(); return n;
   }
-  attack(p) { const f = this.foe(p), w = this.w, u = p.type === 'unit' ? p.id : 0, n = this.command('attack', { target: f.id, unit: u }, true); if (!n) return; this.report(n); this.over.ping.push({ t: 0, col: 'rgba(255,100,80,.95)', get: () => { const q = w.units.get(u || f.flag); return q && !q.dead ? this.view.unitPos(q, {}) : null; } }); this.center(); }
+  attack(p) { const f = this.foe(p), w = this.w, u = p.type === 'unit' ? p.id : 0, n = this.command('attack', { target: f.id, unit: u }, true); if (!n) return 0; this.report(n); this.over.ping.push({ t: 0, col: 'rgba(255,100,80,.95)', get: () => { const q = w.units.get(u || f.flag); return q && !q.dead ? this.view.unitPos(q, {}) : null; } }); this.center(); return n; }
   context(x, y, queue, touch) { if (this.phase !== 'fight') return; if (this.pilot.riding) { if (!this.pilot.on) this.pilot.take(touch ? 'touch' : 'mouse'); return; } if (this.pending) { this.pending = null; this.hud.refresh(); return; } if (!this.selFleets().length) { if (this.sel) this.select(null); return; } const p = this.over.pick(x, y, touch); if (p && this.foe(p)) this.attack(p); else this.moveTo(x, y); }
   // ---- 視点: 選んだ艦隊の旗艦を中央に映し続ける -------------------------------------
   pickPos(p) { const w = this.w, u = w.units.get(p.type === 'unit' ? p.id : w.fleets.get(p.id)?.flag); return u && u.sys >= 0 ? this.view.unitPos(u, {}) : null; }
