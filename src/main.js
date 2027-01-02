@@ -87,11 +87,18 @@ class App {
   }
   boxSelect(b, add) { const w = this.w, L = new Map(); for (const p of this.over.picks) { if (p.x < b.x0 || p.x > b.x1 || p.y < b.y0 || p.y > b.y1) continue; let f = p.type === 'fleet' ? w.fleets.get(p.id) : p.type === 'unit' ? w.fleets.get(w.units.get(p.id)?.fleet) : null; if (f && f.fac === w.player) L.set(f, Math.min(L.get(f) ?? 1e9, Math.hypot(p.x - (b.x0 + b.x1) / 2, p.y - (b.y0 + b.y1) / 2))); } let l = [...L.keys()]; if (l.some(f => f.mil)) l = l.filter(f => f.mil); if (l.length) this.select({ type: 'fleets', ids: [...new Set([...(add && this.sel?.type === 'fleets' ? this.sel.ids : []), ...l.map(f => f.id)])], at: l.reduce((a, f) => L.get(f) < L.get(a) ? f : a).id }); }
   // ---- 視点 ----------------------------------------------------------------
-  flySystem(id, d) { const v = this.view, S = this.w.systems[id], P = v.sysPos(id, {}); v.rig.fly(this.isSel({ type: 'system', id }) ? this.track() : () => P, d || Math.min(520, 170 + S.starR * 12), v.rig.yaw, d > 2600 ? 0.95 : 0.55); }
+  flySystem(id, d) { const v = this.view, P = v.sysPos(id, {}); v.rig.fly(this.isSel({ type: 'system', id }) ? this.track() : () => P, d || this.near({ type: 'system', id }), v.rig.yaw, d > 2600 ? 0.95 : 0.55); }
   toGalaxy() { const r = this.view.rig, x = r.x, z = r.z; if (this.sel && !this.auto) { r.fly(this.track(), 60000, r.yaw, 1.0); return; } r.fly(() => ({ x: x * 0.5, y: 0, z: z * 0.5 }), 44000, r.yaw, 1.0); r.follow = null; }
   isSel(p) { const s = this.sel; return !!s && !this.auto && (p.type === 'fleet' ? this.primary() === p.id : s.type === p.type && (p.type === 'planet' ? s.sys === p.sys && s.idx === p.idx : s.id === p.id)); }
+  // 接近したときの距離。命令の吹き出しの置き場所も、この距離での大きさを見込んで決める
+  near(p = this.sel) {
+    const w = this.w; if (p.type === 'system') return Math.min(520, 170 + w.systems[p.id].starR * 12); if (p.type === 'planet') return w.systems[p.sys].planets[p.idx].r * 5.7; /* 横に命令の吹き出しが収まる大きさ */ if (p.type === 'unit') return (w.units.get(p.id)?.len ?? 1) * 3.2 + 0.5;
+    const g = this.lead(w.fleets.get(p.type === 'fleet' ? p.id : this.primary(p))); return g ? g.len * 4 + 3 : 5;
+  }
+  // 艦隊へ接近するときに映す艦。星系間の航行中は隊列を映すので、ない
+  lead(f) { const w = this.w; return f && f.sys >= 0 ? w.units.get(f.flag) || w.units.get(f.ids[0]) : undefined; }
   focusPick(p) {
-    const w = this.w, r = this.view.rig, own = this.isSel(p); if (p.type === 'system') { this.select({ type: 'system', id: p.id }); this.flySystem(p.id); return; } let len = 5; if (p.type === 'planet') len = w.systems[p.sys].planets[p.idx].r * 5.7; /* 横に命令の吹き出しが収まる大きさ */ else if (p.type === 'unit') { const u = w.units.get(p.id); if (!u) return; len = u.len * 3.2 + 0.5; } else { const f = w.fleets.get(p.id); if (!f) return; const g = w.units.get(f.flag) || w.units.get(f.ids[0]); if (g && f.sys >= 0) { len = g.len * 4 + 3; p = { type: 'unit', id: g.id }; } }
+    const w = this.w, r = this.view.rig, own = this.isSel(p); if (p.type === 'system') { this.select({ type: 'system', id: p.id }); this.flySystem(p.id); return; } const len = this.near(p); if (p.type === 'unit' && !w.units.has(p.id)) return; if (p.type === 'fleet') { const f = w.fleets.get(p.id), g = this.lead(f); if (!f) return; if (g) p = { type: 'unit', id: g.id }; }
     let last = null; r.fly(own ? this.track() : () => last = this.pickPos(p) || last, len, r.yaw, 0.35);
   }
   // 選択して接近する (ダブルクリックなど)

@@ -7,9 +7,10 @@ export class Overlay {
   resize(w, h, d) { this.W = w; this.H = h; this.cv.width = Math.round(w * d); this.cv.height = Math.round(h * d); this.d = d; }
   pick(x, y, touch) { let b = null, bd = 1e9; for (const p of this.picks) { const d = Math.hypot(p.x - x, p.y - y), r = p.r + (touch ? 12 : 4); if (d < r) { const k = d - p.pri * 14; if (k < bd) { bd = k; b = p; } } } return b; }
   // 選択中の対象が画面に占める範囲 (命令の吹き出しを横に置く基準)。x, y が中心、l/r/t/b が上下左右への広がり。見失った他国の対象は null。
-  // 追従中は、拡大や移動が終わったときの大きさで答える (途中の大きさで答えると、吹き出しがズームにつれて動き回る)。まだ視野の外なら hid
-  anchor() {
-    const { app } = this, w = app.w, v = app.view, r = v.rig, s = app.sel, D = r.dist, lock = app.tracking, E = lock ? r.goal : D, box = (x, y, r) => ({ x, y, l: r, r, t: r, b: r }), size = (q, d) => q * v.ch / (d * 2 * Math.tan(r.fov(lock ? E : D) * Math.PI / 360)); /* 描画解像度は途中で変わるので使わない */
+  // 追従中は、拡大や移動が終わったときの大きさで答える (途中の大きさで答えると、吹き出しがズームにつれて動き回る)。まだ視野の外なら hid。
+  // near を渡すと、その距離まで寄ったときの大きさで答える
+  anchor(near) {
+    const { app } = this, w = app.w, v = app.view, r = v.rig, s = app.sel, D = r.dist, lock = app.tracking, E = near ?? (lock ? r.goal : D), box = (x, y, r) => ({ x, y, l: r, r, t: r, b: r }), size = (q, d) => q * v.ch / (d * 2 * Math.tan(r.fov(lock ? E : D) * Math.PI / 360)); /* 描画解像度は途中で変わるので使わない */
     const at = (p, q, min = 12) => { const g = app.pickPos(p); if (!g) return null; v.project(g.x, g.y, g.z, P); return P.ok ? box(P.x, P.y, Math.max(min, size(q, lock ? E : P.d))) : lock ? { ...box(this.W / 2, this.H / 2, Math.max(min, size(q, E))), hid: true } : null; };
     const grow = (a, x, y, q) => { a.l = Math.max(a.l, a.x - x + q); a.r = Math.max(a.r, x + q - a.x); a.t = Math.max(a.t, a.y - y + q); a.b = Math.max(a.b, y + q - a.y); };
     // 広域では星系の脇に艦隊の記号が並ぶので、星系名と記号をまとめて避ける (隠れると選べなくなる)。着くまでは記号の並びが定まらないので、最大の広がりで見積もる

@@ -100,7 +100,8 @@ class BattleApp {
   }
   center() { const r = this.view.rig; if (this.eye.on || this.tracking && this.ck === this.primary()) return; const E = r.goal; r.stop(); const get = this.track(); if (!get()) return; r.follow = get; r.g.dist = Math.max(E, this.lens() * 1.6 + 0.4); }
   lens() { const u = this.w.units.get(this.w.fleets.get(this.primary())?.flag); return u ? u.len : 1; }
-  focusSel() { if (!this.sel) return; this.eye.leave(); const r = this.view.rig; r.fly(this.track(), this.lens() * 4 + 3, r.yaw, 0.35); }
+  near() { return this.lens() * 4 + 3; } // 接近したときの距離
+  focusSel() { if (!this.sel) return; this.eye.leave(); const r = this.view.rig; r.fly(this.track(), this.near(), r.yaw, 0.35); }
   focusOn(p) { if (this.phase !== 'fight') return; const id = this.fleetOf(p); if (!this.sel?.ids.includes(id)) this.select([id]); this.focusSel(); }
   watchSel() { if (!this.sel) return; this.focusSel(); this.watch = true; this.pending = null; this.hud.refresh(); }
   // 通知・履歴の行から、起きた所へ視点を移す。場所の記録がなければ、関わる艦隊を選ぶ

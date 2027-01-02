@@ -14,7 +14,7 @@ export class BattleOverlay extends Overlay {
     if (D >= 26) this.ships(w, v); this.marks(w, v, fSet, D, me); if (D < 26) this.bars(w.field, fSet, D, w.factions[me].intel, me); if (app.eye.k === 'fighter') this.aim(w, v); this.cursor(dt);
   }
   // 命令の吹き出しを置く基準。旗艦に加えて、その上の札も避ける
-  anchor() { const a = super.anchor(), r = this.app.view.rig, E = r.goal, u = this.app.w.units.get(this.app.w.fleets.get(this.app.primary())?.flag); if (!a || !u || E < 26) return a; const z = u.len * this.H / (E * 2 * Math.tan(r.fov(E) * Math.PI / 360)) / 2; return { ...a, l: Math.max(a.l, 40), r: Math.max(a.r, 40), t: Math.max(a.t, z + 34), b: Math.max(a.b, z + 8) }; }
+  anchor(near) { const a = super.anchor(near), r = this.app.view.rig, E = near ?? r.goal, u = this.app.w.units.get(this.app.w.fleets.get(this.app.primary())?.flag); if (!a || !u || E < 26) return a; const z = u.len * this.H / (E * 2 * Math.tan(r.fov(E) * Math.PI / 360)) / 2; return { ...a, l: Math.max(a.l, 40), r: Math.max(a.r, 40), t: Math.max(a.t, z + 34), b: Math.max(a.b, z + 8) }; }
   // 画面上の艦の長さ (CSS px)
   size(len, d) { const v = this.app.view; return len / (d * v.rig.px) * v.ch / v.H; }
   // 艦の記号: 小さく映る艦は点、主力艦は三角。大きく映る艦は上に印だけを付ける

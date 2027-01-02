@@ -118,6 +118,7 @@ export class Hud {
     e.style.display = ''; const r = k => this.e[k].getBoundingClientRect(), t = r('top'), col = q => innerWidth > 860 && q.height ? { left: q.left, right: q.right, top: q.top, bottom: innerHeight, height: innerHeight - q.top } : q; this.zone = { w: e.offsetWidth, h: e.offsetHeight, y0: t.bottom + 8, y1: innerHeight - 8, L: col(r('left')), R: col(r('right')), B: r('bs') };
   }
   // 選択対象は画面中央へ来るので、吹き出しは最初から中央の対象の横に置いて動かさない。対象やほかのパネルに重なるときだけ置き直す。
+  // ダブルクリックなどでそのまま接近しても動かないよう、接近して大きく映っても重ならない場所を選ぶ。そこが今の対象から離れすぎるときは近くに置き、ダブルクリックになるか分かるまでは出さない。
   // 視点を手で動かして追従が外れている間は、対象の横に付いていく
   place(dt) {
     const e = this.e.pop, app = this.app, s = app.sel; if (!this.popKey) return; if (!s || app.cine || !app.spot(s)) { e.style.visibility = 'hidden'; this.hot = false; return; } e.style.visibility = '';
@@ -126,9 +127,15 @@ export class Hud {
     if (this.an = a) {
       // 位置は基準点からのずれで持つ。追従中の基準は画面中央そのもの、外れている間は対象
       const b = lock ? { x: W / 2, y: H / 2 } : a, z = this.base; if (this.off && z.lock !== lock) for (const q of [this.off, this.cur]) { q.x += z.x - b.x; q.y += z.y - b.y; } this.base = { x: b.x, y: b.y, lock };
-      const T = { left: a.x - a.l - 4, right: a.x + a.r + 4, top: a.y - a.t - 4, bottom: a.y + a.b + 4 }, over = (x, y, q) => Math.max(0, Math.min(x + w, q.right) - Math.max(x, q.left)) * Math.max(0, Math.min(y + h, q.bottom) - Math.max(y, q.top)), hit = (x, y) => over(x, y, T) * 3 + over(x, y, L) + over(x, y, R) + over(x, y, B);
-      const bad = (x, y) => hit(x, y) > 0 || x < 7 || x + w > W - 7 || y < y0 - 1 || y + h > y1 + 1 || Math.max(T.left - x - w, x - T.right, T.top - y - h, y - T.bottom) > 90;
-      if (!this.off || bad(b.x + this.off.x, b.y + this.off.y)) { let best = 1e12, side = 0; [[a.x + a.r + G, a.y - 14], [a.x - a.l - G - w, a.y - 14], [a.x - w / 2, a.y + a.b + G], [a.x - w / 2, a.y - a.t - G - h]].forEach(([px, py], i) => { py = cl(py, y0, y1 - h); let x0 = 8, x1 = W - 8; if (L.height && py < L.bottom && py + h > L.top) x0 = L.right + 6; if (R.height && py < R.bottom && py + h > R.top) x1 = R.left - 6; if (x1 - x0 < w) { x0 = 8; x1 = W - 8; } px = cl(px, x0, x1 - w); const c = hit(px, py) + i * 400 - (i === this.side ? 2500 : 0); if (c < best) { best = c; side = i; x = px; y = py; } }); this.side = side; this.off = { x: x - b.x, y: y - b.y }; }
+      const area = a => ({ left: a.x - a.l - 4, right: a.x + a.r + 4, top: a.y - a.t - 4, bottom: a.y + a.b + 4 }), T = area(a), over = (x, y, q) => Math.max(0, Math.min(x + w, q.right) - Math.max(x, q.left)) * Math.max(0, Math.min(y + h, q.bottom) - Math.max(y, q.top)), hit = (x, y, T) => over(x, y, T) * 3 + over(x, y, L) + over(x, y, R) + over(x, y, B);
+      const out = (x, y) => x < 7 || x + w > W - 7 || y < y0 - 1 || y + h > y1 + 1, bad = (x, y) => hit(x, y, T) > 0 || out(x, y) || Math.max(T.left - x - w, x - T.right, T.top - y - h, y - T.bottom) > 90;
+      const put = (a, from) => { const T = area(a); let best = 1e12, r; [[a.x + a.r + G, a.y - 14], [a.x - a.l - G - w, a.y - 14], [a.x - w / 2, a.y + a.b + G], [a.x - w / 2, a.y - a.t - G - h]].forEach(([px, py], i) => { py = cl(py, y0, y1 - h); let x0 = 8, x1 = W - 8; if (L.height && py < L.bottom && py + h > L.top) x0 = L.right + 6; if (R.height && py < R.bottom && py + h > R.top) x1 = R.left - 6; if (x1 - x0 < w) { x0 = 8; x1 = W - 8; } px = cl(px, x0, x1 - w); const c = hit(px, py, T) + i * 400 - (i === from ? 2500 : 0); if (c < best) { best = c; r = { x: px, y: py, side: i }; } }); return r; };
+      if (!this.off || bad(b.x + this.off.x, b.y + this.off.y)) {
+        const g = !this.off && lock && app.over.anchor(app.near()); let q = null; if (g) { q = put({ ...a, l: Math.max(a.l, g.l), r: Math.max(a.r, g.r), t: Math.max(a.t, g.t), b: Math.max(a.b, g.b) }, -1); if (bad(q.x, q.y)) { if (app.input.tapping) { e.style.visibility = 'hidden'; this.hot = false; return; } q = put(a, q.side); if (bad(q.x, q.y)) q = null; } }
+        q ||= put(a, this.side);
+        // 対象が画面を覆うほど大きく、どこに置いても重なるなら、あちこちへ動かさずその場に留める
+        const X = this.off && b.x + this.off.x, Y = this.off && b.y + this.off.y; if (!this.off || !bad(q.x, q.y) || out(X, Y) || hit(q.x, q.y, T) < hit(X, Y, T) * 0.7) { this.side = q.side; this.off = { x: q.x - b.x, y: q.y - b.y }; }
+      }
       const o = this.off, c = this.cur ||= { ...o }, k = 1 - Math.exp(-dt * 12); c.x += (o.x - c.x) * k; c.y += (o.y - c.y) * k; x = cl(b.x + c.x, 8, W - 8 - w); y = cl(b.y + c.y, y0, y1 - h);
     } else this.off = this.cur = null;
     x = Math.round(x); y = Math.round(y); if (this.px !== x || this.py !== y) { this.px = x; this.py = y; e.style.transform = `translate(${x}px,${y}px)`; } if (n && !n.hid) app.over.link(n, x, y, w, h);
